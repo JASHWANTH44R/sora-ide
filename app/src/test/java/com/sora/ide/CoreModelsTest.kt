@@ -95,4 +95,80 @@ class CoreModelsTest {
         assertEquals("2.0 KB", ShareUtils.formatBytes(2048))
         assertEquals("1.5 MB", ShareUtils.formatBytes((1.5 * 1024 * 1024).toLong()))
     }
+
+    @Test
+    fun parsesToolchainCatalogAndCompatibility() {
+        val catalogJson = """
+            {
+              "agp_bands": ["8.11-8.13", "9.x"],
+              "tools": [{
+                "id": "jdk",
+                "name": "JDK",
+                "description": "Temurin",
+                "step_order": 1,
+                "requires_ubuntu": true,
+                "requires_aarch64": true,
+                "default_version": "21",
+                "versions": [{
+                  "version": "21",
+                  "label": "JDK 21",
+                  "recommended": true,
+                  "size_bytes": 206031041,
+                  "source_kind": "adoptium_api",
+                  "archive_format": "tar_gz",
+                  "url": "https://api.adoptium.net/",
+                  "checksum_algo": "sha256",
+                  "note": null
+                }]
+              }]
+            }
+        """.trimIndent()
+        val cat = NativeCore.parseToolchainCatalog(catalogJson)
+        assertEquals(2, cat.agpBands.size)
+        assertEquals("jdk", cat.tools[0].id)
+        assertTrue(cat.tools[0].versions[0].recommended)
+
+        val compat = NativeCore.parseCompatibility(
+            """{"blocked":true,"issues":[{"severity":"block","title":"Conflict","detail":"Upgrade JDK"}]}""",
+        )
+        assertTrue(compat.blocked)
+        assertEquals("Conflict", compat.issues[0].title)
+    }
+
+    @Test
+    fun parsesToolchainSnapshotWithLspResult() {
+        val snap = NativeCore.parseToolchainSnapshot(
+            """
+            {
+              "busy": false,
+              "active_tool_id": null,
+              "active_version": null,
+              "queue_done": 1,
+              "queue_total": 1,
+              "phase": "completed",
+              "status_message": "Done",
+              "progress": 1.0,
+              "bytes_downloaded": 100,
+              "total_bytes": 100,
+              "bytes_per_sec": 50,
+              "files_extracted": 42,
+              "error": null,
+              "recovery_hint": null,
+              "output": "ok",
+              "manifest": {
+                "installed": {
+                  "jdk": {"tool_id":"jdk","version":"21","install_dir":"/a","home_dir":"/a/h","files_extracted":42,"size_bytes":100,"installed_at_ms":1}
+                },
+                "skipped": ["ndk"],
+                "selected": {"jdk": "21"},
+                "target_agp": "8.11-8.13"
+              },
+              "last_lsp_test": {"tool_id":"lsp_clangd","version":"ubuntu-apt","ok":true,"latency_ms":90,"output":"clangd 18"}
+            }
+            """.trimIndent(),
+        )
+        assertEquals("21", snap.manifest.installed["jdk"]?.version)
+        assertTrue(snap.manifest.skipped.contains("ndk"))
+        assertEquals(true, snap.lastLspTest?.ok)
+    }
 }

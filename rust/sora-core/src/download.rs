@@ -267,20 +267,48 @@ where
 }
 
 pub fn verify_sha256(path: &Path, expected_hex: &str, cancel: &AtomicBool) -> Result<String, DownloadError> {
+    verify_checksum(path, "sha256", expected_hex, cancel)
+}
+
+pub fn verify_checksum(
+    path: &Path,
+    algo: &str,
+    expected_hex: &str,
+    cancel: &AtomicBool,
+) -> Result<String, DownloadError> {
     let mut file = File::open(path).map_err(|e| DownloadError::Io(e.to_string()))?;
-    let mut hasher = Sha256::new();
     let mut buf = vec![0u8; CHUNK_SIZE];
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(DownloadError::Cancelled);
+    let actual = match algo.to_ascii_lowercase().as_str() {
+        "sha1" => {
+            use sha1::Sha1;
+            let mut hasher = Sha1::new();
+            loop {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(DownloadError::Cancelled);
+                }
+                let n = file.read(&mut buf).map_err(|e| DownloadError::Io(e.to_string()))?;
+                if n == 0 {
+                    break;
+                }
+                hasher.update(&buf[..n]);
+            }
+            hex::encode(hasher.finalize())
         }
-        let n = file.read(&mut buf).map_err(|e| DownloadError::Io(e.to_string()))?;
-        if n == 0 {
-            break;
+        _ => {
+            let mut hasher = Sha256::new();
+            loop {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(DownloadError::Cancelled);
+                }
+                let n = file.read(&mut buf).map_err(|e| DownloadError::Io(e.to_string()))?;
+                if n == 0 {
+                    break;
+                }
+                hasher.update(&buf[..n]);
+            }
+            hex::encode(hasher.finalize())
         }
-        hasher.update(&buf[..n]);
-    }
-    let actual = hex::encode(hasher.finalize());
+    };
     let expected = expected_hex.trim().to_ascii_lowercase();
     if actual != expected {
         return Err(DownloadError::ChecksumMismatch { expected, actual });

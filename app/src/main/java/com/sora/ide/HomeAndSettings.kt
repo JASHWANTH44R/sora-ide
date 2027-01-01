@@ -67,6 +67,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(
     initInfo: InitResult,
+    onOpenSetup: () -> Unit,
     onOpenLinux: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -157,10 +158,8 @@ fun HomeScreen(
                         Spacer(Modifier.size(6.dp))
                         Text(stringResource(if (linux.ready) R.string.open_terminal else R.string.install_linux))
                     }
-                    if (linux.ready) {
-                        OutlinedButton(onClick = onOpenLinux) {
-                            Text(stringResource(R.string.home_open_linux))
-                        }
+                    OutlinedButton(onClick = onOpenSetup) {
+                        Text(stringResource(R.string.setup_title))
                     }
                 }
             }
@@ -181,9 +180,16 @@ fun HomeScreen(
         SectionHeader(stringResource(R.string.home_quick_actions))
         SegmentedCard {
             SegmentedRow(
+                title = stringResource(R.string.home_open_setup),
+                subtitle = stringResource(R.string.home_open_setup_desc),
+                icon = Icons.Rounded.Memory,
+                trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                onClick = onOpenSetup,
+            )
+            SegmentedRow(
                 title = stringResource(R.string.home_open_linux),
                 subtitle = stringResource(R.string.home_open_linux_desc),
-                icon = Icons.Rounded.Memory,
+                icon = Icons.Rounded.Terminal,
                 trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                 onClick = onOpenLinux,
             )
@@ -236,6 +242,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenLinux: () -> Unit,
+    onOpenToolchain: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -264,6 +271,13 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Terminal,
                 trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
                 onClick = onOpenLinux,
+            )
+            SegmentedRow(
+                title = stringResource(R.string.settings_toolchain),
+                subtitle = stringResource(R.string.settings_toolchain_desc),
+                icon = Icons.Rounded.Memory,
+                trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                onClick = onOpenToolchain,
             )
             SegmentedRow(
                 title = stringResource(R.string.settings_diagnostics),

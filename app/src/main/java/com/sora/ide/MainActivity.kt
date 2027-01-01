@@ -75,10 +75,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 private enum class Route {
     Home,
+    Setup,
     Linux,
     Terminal,
     Settings,
     Appearance,
+    Toolchain,
     Diagnostics,
     About,
     PermissionsReview,
@@ -178,10 +180,17 @@ private fun SoraApp(
                 when (route) {
                     Route.Home -> HomeScreen(
                         initInfo = initResult,
+                        onOpenSetup = { push(Route.Setup) },
                         onOpenLinux = { push(Route.Linux) },
                         onOpenTerminal = { push(Route.Terminal) },
                         onOpenSettings = { push(Route.Settings) },
                         onOpenDiagnostics = { push(Route.Diagnostics) },
+                    )
+                    Route.Setup -> SetupScreen(
+                        settings = settings,
+                        capabilities = initResult.capabilities,
+                        onBack = ::pop,
+                        onOpenLinux = { push(Route.Linux) },
                     )
                     Route.Linux -> LinuxScreen(
                         settings = settings,
@@ -199,6 +208,7 @@ private fun SoraApp(
                         onBack = ::pop,
                         onOpenAppearance = { push(Route.Appearance) },
                         onOpenLinux = { push(Route.Linux) },
+                        onOpenToolchain = { push(Route.Toolchain) },
                         onOpenDiagnostics = { push(Route.Diagnostics) },
                         onOpenPermissions = { push(Route.PermissionsReview) },
                         onOpenAbout = { push(Route.About) },
@@ -208,6 +218,11 @@ private fun SoraApp(
                         settings = settings,
                         onUpdate = vm::updateSettings,
                         onReset = vm::resetAppearance,
+                        onBack = ::pop,
+                    )
+                    Route.Toolchain -> ToolchainSettingsScreen(
+                        settings = settings,
+                        onOpenSetup = { push(Route.Setup) },
                         onBack = ::pop,
                     )
                     Route.Diagnostics -> DiagnosticsScreen(onBack = ::pop)

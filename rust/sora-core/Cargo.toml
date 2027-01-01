@@ -1,21 +1,25 @@
 [package]
 name = "sora-core"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "Core native engine for sora.ide (config, architecture checks, diagnostics, resumable downloads, PRoot/Linux lifecycle, and terminal catalog)"
+description = "Core native engine for sora.ide (config, architecture checks, diagnostics, resumable downloads, archive extraction, PRoot/Linux lifecycle, toolchain manager, and terminal catalog)"
 
 [lib]
 name = "sora_core"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+flate2 = "1.0"
 hex = "0.4"
 libc = "0.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha1 = "0.10"
 sha2 = "0.10"
+tar = "0.4"
 ureq = { version = "2.12", default-features = false, features = ["tls"] }
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"

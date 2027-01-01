@@ -1,5 +1,6 @@
 use crate::diagnostics::{redact_secrets, Severity};
 use crate::terminal::{quick_commands, sanitize_terminal_payload, terminal_palettes};
+use crate::toolchain::{agp_bands, catalog as toolchain_catalog, removal_dependents};
 use crate::{build_shell_spec_json, current_engine, init_engine, normalize_config_json, open_source_licenses};
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jint, jstring, JNI_TRUE};
@@ -300,5 +301,158 @@ pub extern "system" fn Java_com_sora_ide_NativeCore_nativeLicenses(
 ) -> jstring {
     guarded_json(&mut env, || {
         serde_json::to_string(&open_source_licenses()).map_err(|e| e.to_string())
+    })
+}
+
+// --- Phase 3: Toolchain & Language Servers ---
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainCatalog(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        serde_json::to_string(&json!({
+            "agp_bands": agp_bands(),
+            "tools": toolchain_catalog(),
+        }))
+        .map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainSnapshot(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        serde_json::to_string(&engine.toolchain.snapshot()).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainSelect(
+    mut env: JNIEnv,
+    _class: JClass,
+    tool_id: JString,
+    version: JString,
+) -> jstring {
+    let tid = get_str(&mut env, &tool_id);
+    let ver = get_str(&mut env, &version);
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        serde_json::to_string(&engine.toolchain.set_selected(&tid, &ver)).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainSetAgp(
+    mut env: JNIEnv,
+    _class: JClass,
+    agp_band: JString,
+) -> jstring {
+    let band = get_str(&mut env, &agp_band);
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        serde_json::to_string(&engine.toolchain.set_target_agp(&band)).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainSkip(
+    mut env: JNIEnv,
+    _class: JClass,
+    tool_id: JString,
+    skipped: jboolean,
+) -> jstring {
+    let tid = get_str(&mut env, &tool_id);
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        serde_json::to_string(&engine.toolchain.set_skipped(&tid, skipped == JNI_TRUE))
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainCompatibility(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        serde_json::to_string(&engine.toolchain.check_current_compatibility())
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainDependents(
+    mut env: JNIEnv,
+    _class: JClass,
+    tool_id: JString,
+) -> jstring {
+    let tid = get_str(&mut env, &tool_id);
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        let snap = engine.toolchain.snapshot();
+        serde_json::to_string(&removal_dependents(&tid, &snap.manifest)).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainInstall(
+    mut env: JNIEnv,
+    _class: JClass,
+    items_json: JString,
+    fast_proot: jboolean,
+) -> jstring {
+    let raw = get_str(&mut env, &items_json);
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        let items: Vec<(String, String)> = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        let snap = engine.toolchain.install_tools(items, fast_proot == JNI_TRUE);
+        serde_json::to_string(&snap).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainStop(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    let _ = catch_unwind(|| {
+        if let Ok(engine) = current_engine() {
+            engine.toolchain.stop();
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainRemove(
+    mut env: JNIEnv,
+    _class: JClass,
+    tool_id: JString,
+) -> jstring {
+    let tid = get_str(&mut env, &tool_id);
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        let snap = engine.toolchain.remove_tool(&tid)?;
+        serde_json::to_string(&snap).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeToolchainTestLsp(
+    mut env: JNIEnv,
+    _class: JClass,
+    tool_id: JString,
+    fast_proot: jboolean,
+) -> jstring {
+    let tid = get_str(&mut env, &tool_id);
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        let snap = engine.toolchain.test_language_server(&tid, fast_proot == JNI_TRUE);
+        serde_json::to_string(&snap).map_err(|e| e.to_string())
     })
 }

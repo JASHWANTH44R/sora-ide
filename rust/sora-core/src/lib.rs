@@ -2,8 +2,10 @@ pub mod arch;
 pub mod config;
 pub mod diagnostics;
 pub mod download;
+pub mod extract;
 pub mod linux;
 pub mod terminal;
+pub mod toolchain;
 
 #[cfg(target_os = "android")]
 mod jni_bridge;
@@ -15,6 +17,7 @@ use linux::{LinuxEngine, LinuxPaths, LinuxStateSnapshot, ProotLaunchSpec};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
+use toolchain::ToolchainEngine;
 
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -44,6 +47,7 @@ pub struct SoraEngine {
     pub android_sdk: i32,
     pub diagnostics: Arc<DiagnosticsLog>,
     pub linux: Arc<LinuxEngine>,
+    pub toolchain: Arc<ToolchainEngine>,
 }
 
 static ENGINE: OnceLock<RwLock<Option<Arc<SoraEngine>>>> = OnceLock::new();
@@ -64,12 +68,18 @@ pub fn init_engine(
     let capabilities = ArchCapabilities::detect(abi, is_64bit);
     let diagnostics = Arc::new(DiagnosticsLog::new());
     let paths = LinuxPaths {
-        files_dir,
+        files_dir: files_dir.clone(),
         cache_dir,
         native_lib_dir,
     };
     let linux = Arc::new(LinuxEngine::new(
         paths,
+        capabilities.clone(),
+        diagnostics.clone(),
+    ));
+    let toolchain = Arc::new(ToolchainEngine::new(
+        files_dir,
+        linux.clone(),
         capabilities.clone(),
         diagnostics.clone(),
     ));
@@ -99,6 +109,7 @@ pub fn init_engine(
         android_sdk,
         diagnostics,
         linux,
+        toolchain,
     });
     let mut slot = engine_slot().write().unwrap_or_else(|e| e.into_inner());
     *slot = Some(engine);
@@ -136,7 +147,7 @@ pub fn linux_snapshot() -> Result<LinuxStateSnapshot, String> {
     Ok(current_engine()?.linux.snapshot())
 }
 
-/// Verified license disclosures for dependencies bundled in Phases 1–2.
+/// Verified license disclosures for dependencies bundled in Phases 1–3.
 pub fn open_source_licenses() -> Vec<LicenseEntry> {
     vec![
         LicenseEntry {
@@ -144,7 +155,7 @@ pub fn open_source_licenses() -> Vec<LicenseEntry> {
             version: CORE_VERSION.into(),
             license: "Apache-2.0".into(),
             source: "sora.ide".into(),
-            note: "Rust native engine (config, diagnostics, resumable downloads, PRoot lifecycle, terminal catalog).".into(),
+            note: "Rust native engine (config, diagnostics, resumable downloads, extraction, PRoot lifecycle, toolchain manager, terminal catalog).".into(),
         },
         LicenseEntry {
             name: "Termux terminal-emulator & terminal-view".into(),
@@ -182,11 +193,11 @@ pub fn open_source_licenses() -> Vec<LicenseEntry> {
             note: "Downloaded on first run directly from Canonical CDN with SHA-256 verification.".into(),
         },
         LicenseEntry {
-            name: "Rust crates (ureq, rustls, ring, serde, sha2, hex, libc, jni)".into(),
+            name: "Rust crates (ureq, rustls, ring, serde, sha1, sha2, flate2, tar, zip, hex, libc, jni)".into(),
             version: "crates.io".into(),
             license: "MIT / Apache-2.0 / ISC".into(),
             source: "https://crates.io/".into(),
-            note: "Pure-Rust TLS networking, hashing, serialization, and JNI bindings.".into(),
+            note: "Pure-Rust TLS networking, hashing, archive extraction, serialization, and JNI bindings.".into(),
         },
         LicenseEntry {
             name: "AndroidX, Jetpack Compose & Material 3".into(),
@@ -216,7 +227,7 @@ mod tests {
         fs::write(libs.join("libproot.so"), b"stub").unwrap();
         fs::write(libs.join("libtalloc.so"), b"stub").unwrap();
 
-        let resp = init_engine(files, cache, libs, "arm64-v8a", true, 36, "0.2.0");
+        let resp = init_engine(files, cache, libs, "arm64-v8a", true, 36, "0.3.0");
         assert!(resp.ok);
         assert!(resp.capabilities.full_toolchain_supported);
         assert!(!resp.linux_ready);
@@ -226,8 +237,9 @@ mod tests {
         assert!(spec.args.contains(&"/bin/bash".to_string()));
         assert!(spec.env.iter().any(|(k, v)| k == "PROOT_NO_SECCOMP" && v == "1"));
 
-        let snap = linux_snapshot().unwrap();
-        assert!(!snap.ready);
+        let tc = current_engine().unwrap().toolchain.snapshot();
+        assert!(tc.manifest.installed.is_empty());
+        assert_eq!(tc.manifest.target_agp, "8.11-8.13");
         assert!(!open_source_licenses().is_empty());
 
         let _ = fs::remove_dir_all(&base);
