@@ -171,4 +171,20 @@ class CoreModelsTest {
         assertTrue(snap.manifest.skipped.contains("ndk"))
         assertEquals(true, snap.lastLspTest?.ok)
     }
+
+    @Test
+    fun editorSettingsRoundTripsJson() {
+        val orig = EditorSettings(theme = "dracula", fontFamily = "serif", fontSizeSp = 16, lineHeight = 1.5f, wordWrap = true, tabWidth = 2, actionBarItems = listOf("undo", "format"))
+        assertEquals(orig, EditorSettings.fromJson(orig.toJson()))
+    }
+
+    @Test
+    fun parsesFileReadAndConflictWriteResults() {
+        val read = NativeCore.parseFileRead("""{"ok":true,"path":"/a.kt","content":"fun x(){}","sha256":"abc","modified_ms":1,"language_id":"kotlin","is_image":false,"is_binary":false,"is_too_large":false,"error":null}""")
+        assertTrue(read.ok)
+        assertEquals("kotlin", read.languageId)
+        val conflict = NativeCore.parseFileWrite("""{"ok":false,"conflict":"modified","disk_sha256":"def","disk_content":"new","new_sha256":null,"modified_ms":2,"error":"changed"}""")
+        assertFalse(conflict.ok)
+        assertEquals("modified", conflict.conflict)
+    }
 }

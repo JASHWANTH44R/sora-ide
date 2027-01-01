@@ -1,4 +1,7 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="shared_logs" path="logs/"/>
+    <cache-path name="exports" path="exports/"/>
     <files-path name="diagnostics" path="diagnostics/"/>
+    <files-path name="projects" path="projects/"/>
+    <external-path name="external_files" path="."/>
 </paths>

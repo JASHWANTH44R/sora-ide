@@ -1,0 +1,321 @@
+{
+  "languages": [
+    {
+      "id": "kotlin",
+      "scopeName": "source.kotlin",
+      "path": "textmate/kotlin.tmLanguage.json",
+      "extensions": [
+        "kt",
+        "kts"
+      ]
+    },
+    {
+      "id": "java",
+      "scopeName": "source.java",
+      "path": "textmate/java.tmLanguage.json",
+      "extensions": [
+        "java"
+      ]
+    },
+    {
+      "id": "cpp",
+      "scopeName": "source.cpp",
+      "path": "textmate/cpp.tmLanguage.json",
+      "extensions": [
+        "c",
+        "cpp",
+        "cc",
+        "cxx",
+        "h",
+        "hpp",
+        "hxx"
+      ]
+    },
+    {
+      "id": "xml",
+      "scopeName": "text.xml",
+      "path": "textmate/xml.tmLanguage.json",
+      "extensions": [
+        "xml",
+        "svg"
+      ]
+    },
+    {
+      "id": "groovy",
+      "scopeName": "source.groovy",
+      "path": "textmate/groovy.tmLanguage.json",
+      "extensions": [
+        "gradle",
+        "groovy"
+      ]
+    },
+    {
+      "id": "cmake",
+      "scopeName": "source.cmake",
+      "path": "textmate/cmake.tmLanguage.json",
+      "extensions": [
+        "cmake"
+      ]
+    },
+    {
+      "id": "json",
+      "scopeName": "source.json",
+      "path": "textmate/json.tmLanguage.json",
+      "extensions": [
+        "json"
+      ]
+    },
+    {
+      "id": "yaml",
+      "scopeName": "source.yaml",
+      "path": "textmate/yaml.tmLanguage.json",
+      "extensions": [
+        "yaml",
+        "yml"
+      ]
+    },
+    {
+      "id": "toml",
+      "scopeName": "source.toml",
+      "path": "textmate/toml.tmLanguage.json",
+      "extensions": [
+        "toml"
+      ]
+    },
+    {
+      "id": "markdown",
+      "scopeName": "text.markdown",
+      "path": "textmate/markdown.tmLanguage.json",
+      "extensions": [
+        "md",
+        "markdown"
+      ]
+    },
+    {
+      "id": "html",
+      "scopeName": "text.html",
+      "path": "textmate/html.tmLanguage.json",
+      "extensions": [
+        "html",
+        "htm"
+      ]
+    },
+    {
+      "id": "css",
+      "scopeName": "source.css",
+      "path": "textmate/css.tmLanguage.json",
+      "extensions": [
+        "css"
+      ]
+    },
+    {
+      "id": "scss",
+      "scopeName": "source.scss",
+      "path": "textmate/scss.tmLanguage.json",
+      "extensions": [
+        "scss",
+        "sass"
+      ]
+    },
+    {
+      "id": "javascript",
+      "scopeName": "source.js",
+      "path": "textmate/javascript.tmLanguage.json",
+      "extensions": [
+        "js",
+        "mjs",
+        "cjs",
+        "jsx"
+      ]
+    },
+    {
+      "id": "typescript",
+      "scopeName": "source.ts",
+      "path": "textmate/typescript.tmLanguage.json",
+      "extensions": [
+        "ts",
+        "mts",
+        "cts",
+        "tsx"
+      ]
+    },
+    {
+      "id": "python",
+      "scopeName": "source.python",
+      "path": "textmate/python.tmLanguage.json",
+      "extensions": [
+        "py"
+      ]
+    },
+    {
+      "id": "go",
+      "scopeName": "source.go",
+      "path": "textmate/go.tmLanguage.json",
+      "extensions": [
+        "go"
+      ]
+    },
+    {
+      "id": "rust",
+      "scopeName": "source.rust",
+      "path": "textmate/rust.tmLanguage.json",
+      "extensions": [
+        "rs"
+      ]
+    },
+    {
+      "id": "dart",
+      "scopeName": "source.dart",
+      "path": "textmate/dart.tmLanguage.json",
+      "extensions": [
+        "dart"
+      ]
+    },
+    {
+      "id": "php",
+      "scopeName": "source.php",
+      "path": "textmate/php.tmLanguage.json",
+      "extensions": [
+        "php"
+      ]
+    },
+    {
+      "id": "ruby",
+      "scopeName": "source.ruby",
+      "path": "textmate/ruby.tmLanguage.json",
+      "extensions": [
+        "rb"
+      ]
+    },
+    {
+      "id": "swift",
+      "scopeName": "source.swift",
+      "path": "textmate/swift.tmLanguage.json",
+      "extensions": [
+        "swift"
+      ]
+    },
+    {
+      "id": "csharp",
+      "scopeName": "source.cs",
+      "path": "textmate/csharp.tmLanguage.json",
+      "extensions": [
+        "cs"
+      ]
+    },
+    {
+      "id": "lua",
+      "scopeName": "source.lua",
+      "path": "textmate/lua.tmLanguage.json",
+      "extensions": [
+        "lua"
+      ]
+    },
+    {
+      "id": "sql",
+      "scopeName": "source.sql",
+      "path": "textmate/sql.tmLanguage.json",
+      "extensions": [
+        "sql"
+      ]
+    },
+    {
+      "id": "shell",
+      "scopeName": "source.shell",
+      "path": "textmate/shell.tmLanguage.json",
+      "extensions": [
+        "sh",
+        "bash",
+        "zsh"
+      ]
+    },
+    {
+      "id": "batch",
+      "scopeName": "source.batch",
+      "path": "textmate/batch.tmLanguage.json",
+      "extensions": [
+        "bat",
+        "cmd"
+      ]
+    },
+    {
+      "id": "powershell",
+      "scopeName": "source.powershell",
+      "path": "textmate/powershell.tmLanguage.json",
+      "extensions": [
+        "ps1",
+        "psm1"
+      ]
+    },
+    {
+      "id": "dockerfile",
+      "scopeName": "source.dockerfile",
+      "path": "textmate/dockerfile.tmLanguage.json",
+      "extensions": [
+        "dockerfile"
+      ]
+    },
+    {
+      "id": "makefile",
+      "scopeName": "source.makefile",
+      "path": "textmate/makefile.tmLanguage.json",
+      "extensions": [
+        "mk"
+      ]
+    },
+    {
+      "id": "properties",
+      "scopeName": "source.properties",
+      "path": "textmate/properties.tmLanguage.json",
+      "extensions": [
+        "properties"
+      ]
+    },
+    {
+      "id": "ini",
+      "scopeName": "source.ini",
+      "path": "textmate/ini.tmLanguage.json",
+      "extensions": [
+        "ini",
+        "cfg"
+      ]
+    },
+    {
+      "id": "dotenv",
+      "scopeName": "source.dotenv",
+      "path": "textmate/dotenv.tmLanguage.json",
+      "extensions": [
+        "env"
+      ]
+    },
+    {
+      "id": "diff",
+      "scopeName": "source.diff",
+      "path": "textmate/diff.tmLanguage.json",
+      "extensions": [
+        "diff",
+        "patch"
+      ]
+    },
+    {
+      "id": "glsl",
+      "scopeName": "source.glsl",
+      "path": "textmate/glsl.tmLanguage.json",
+      "extensions": [
+        "glsl",
+        "vert",
+        "frag",
+        "comp"
+      ]
+    },
+    {
+      "id": "plaintext",
+      "scopeName": "text.plain",
+      "path": "textmate/plaintext.tmLanguage.json",
+      "extensions": [
+        "txt",
+        "log"
+      ]
+    }
+  ]
+}

@@ -12,9 +12,15 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 import org.json.JSONObject
 
 private val Context.settingsStore by preferencesDataStore("sora_settings")
+
+val DEFAULT_ACTION_BAR_ITEMS = listOf(
+    "undo", "redo", "cut", "copy", "paste", "select_line", "select_all",
+    "duplicate_line", "indent", "outdent", "comment", "format",
+)
 
 data class AppSettings(
     val onboarded: Boolean = false,
@@ -70,6 +76,66 @@ data class AppSettings(
     }
 }
 
+data class EditorSettings(
+    val theme: String = "follow_app",
+    val fontFamily: String = "mono",
+    val fontSizeSp: Int = 14,
+    val lineHeight: Float = 1.35f,
+    val ligatures: Boolean = true,
+    val wordWrap: Boolean = false,
+    val pinLineNumbers: Boolean = true,
+    val pinchZoom: Boolean = true,
+    val indentGuides: Boolean = true,
+    val showWhitespace: Boolean = false,
+    val highlightCurrentLine: Boolean = true,
+    val highlightBrackets: Boolean = true,
+    val tabWidth: Int = 4,
+    val actionBarItems: List<String> = DEFAULT_ACTION_BAR_ITEMS,
+) {
+    fun toJson(): String = JSONObject().apply {
+        put("theme", theme)
+        put("font_family", fontFamily)
+        put("font_size_sp", fontSizeSp)
+        put("line_height", lineHeight.toDouble())
+        put("ligatures", ligatures)
+        put("word_wrap", wordWrap)
+        put("pin_line_numbers", pinLineNumbers)
+        put("pinch_zoom", pinchZoom)
+        put("indent_guides", indentGuides)
+        put("show_whitespace", showWhitespace)
+        put("highlight_current_line", highlightCurrentLine)
+        put("highlight_brackets", highlightBrackets)
+        put("tab_width", tabWidth)
+        put("action_bar_items", JSONArray(actionBarItems))
+    }.toString()
+
+    companion object {
+        fun fromJson(json: String, fallback: EditorSettings = EditorSettings()): EditorSettings =
+            runCatching {
+                val o = JSONObject(json)
+                val arr = o.optJSONArray("action_bar_items")
+                val items = if (arr == null || arr.length() == 0) fallback.actionBarItems
+                else List(arr.length()) { arr.getString(it) }
+                EditorSettings(
+                    theme = o.optString("theme", fallback.theme),
+                    fontFamily = o.optString("font_family", fallback.fontFamily),
+                    fontSizeSp = o.optInt("font_size_sp", fallback.fontSizeSp),
+                    lineHeight = o.optDouble("line_height", fallback.lineHeight.toDouble()).toFloat(),
+                    ligatures = o.optBoolean("ligatures", fallback.ligatures),
+                    wordWrap = o.optBoolean("word_wrap", fallback.wordWrap),
+                    pinLineNumbers = o.optBoolean("pin_line_numbers", fallback.pinLineNumbers),
+                    pinchZoom = o.optBoolean("pinch_zoom", fallback.pinchZoom),
+                    indentGuides = o.optBoolean("indent_guides", fallback.indentGuides),
+                    showWhitespace = o.optBoolean("show_whitespace", fallback.showWhitespace),
+                    highlightCurrentLine = o.optBoolean("highlight_current_line", fallback.highlightCurrentLine),
+                    highlightBrackets = o.optBoolean("highlight_brackets", fallback.highlightBrackets),
+                    tabWidth = o.optInt("tab_width", fallback.tabWidth),
+                    actionBarItems = items,
+                )
+            }.getOrDefault(fallback)
+    }
+}
+
 object SettingsKeys {
     val ONBOARDED = booleanPreferencesKey("onboarded")
     val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -84,7 +150,7 @@ object SettingsKeys {
     val TERMINAL_FONT_SP = intPreferencesKey("terminal_font_sp")
     val TERMINAL_SCHEME = stringPreferencesKey("terminal_scheme")
     val FAST_PROOT = booleanPreferencesKey("fast_proot")
-    // Backward compatibility with legacy phase-2 int mode key
+    val EDITOR_JSON = stringPreferencesKey("editor_config_json")
     val LEGACY_MODE = intPreferencesKey("mode")
 }
 
@@ -92,6 +158,10 @@ class SettingsRepository(private val context: Context) {
     val settings: Flow<AppSettings> = context.settingsStore.data
         .catch { emit(emptyPreferences()) }
         .map { p -> readNormalized(p) }
+
+    val editorSettings: Flow<EditorSettings> = context.settingsStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { p -> readEditorNormalized(p) }
 
     private fun readNormalized(p: Preferences): AppSettings {
         val themeMode = p[SettingsKeys.THEME_MODE] ?: when (p[SettingsKeys.LEGACY_MODE]) {
@@ -117,6 +187,12 @@ class SettingsRepository(private val context: Context) {
         return AppSettings.fromJson(NativeCore.normalizeConfig(raw.toJson()), raw)
     }
 
+    private fun readEditorNormalized(p: Preferences): EditorSettings {
+        val rawJson = p[SettingsKeys.EDITOR_JSON] ?: return EditorSettings()
+        val parsed = EditorSettings.fromJson(rawJson)
+        return EditorSettings.fromJson(NativeCore.normalizeEditorConfig(parsed.toJson()), parsed)
+    }
+
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         context.settingsStore.edit { prefs ->
             val current = readNormalized(prefs)
@@ -137,20 +213,32 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateEditor(transform: (EditorSettings) -> EditorSettings) {
+        context.settingsStore.edit { prefs ->
+            val current = readEditorNormalized(prefs)
+            val next = EditorSettings.fromJson(NativeCore.normalizeEditorConfig(transform(current).toJson()), current)
+            prefs[SettingsKeys.EDITOR_JSON] = next.toJson()
+        }
+    }
+
     suspend fun resetAppearance() {
         update { s ->
-            val defaults = AppSettings()
+            val d = AppSettings()
             s.copy(
-                themeMode = defaults.themeMode,
-                trueBlack = defaults.trueBlack,
-                dynamicColor = defaults.dynamicColor,
-                accent = defaults.accent,
-                corners = defaults.corners,
-                textScale = defaults.textScale,
-                animations = defaults.animations,
-                predictiveBack = defaults.predictiveBack,
-                apkDialogStyle = defaults.apkDialogStyle,
+                themeMode = d.themeMode,
+                trueBlack = d.trueBlack,
+                dynamicColor = d.dynamicColor,
+                accent = d.accent,
+                corners = d.corners,
+                textScale = d.textScale,
+                animations = d.animations,
+                predictiveBack = d.predictiveBack,
+                apkDialogStyle = d.apkDialogStyle,
             )
         }
+    }
+
+    suspend fun resetEditor() {
+        updateEditor { EditorSettings() }
     }
 }

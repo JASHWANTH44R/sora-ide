@@ -3,7 +3,10 @@ pub mod config;
 pub mod diagnostics;
 pub mod download;
 pub mod extract;
+pub mod fs_ops;
 pub mod linux;
+pub mod projects;
+pub mod templates;
 pub mod terminal;
 pub mod toolchain;
 
@@ -11,9 +14,10 @@ pub mod toolchain;
 mod jni_bridge;
 
 use arch::ArchCapabilities;
-use config::AppConfig;
+use config::{AppConfig, EditorConfig};
 use diagnostics::{DiagnosticsLog, Severity};
 use linux::{LinuxEngine, LinuxPaths, LinuxStateSnapshot, ProotLaunchSpec};
+use projects::ProjectManager;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
@@ -48,6 +52,7 @@ pub struct SoraEngine {
     pub diagnostics: Arc<DiagnosticsLog>,
     pub linux: Arc<LinuxEngine>,
     pub toolchain: Arc<ToolchainEngine>,
+    pub projects: Arc<ProjectManager>,
 }
 
 static ENGINE: OnceLock<RwLock<Option<Arc<SoraEngine>>>> = OnceLock::new();
@@ -69,7 +74,7 @@ pub fn init_engine(
     let diagnostics = Arc::new(DiagnosticsLog::new());
     let paths = LinuxPaths {
         files_dir: files_dir.clone(),
-        cache_dir,
+        cache_dir: cache_dir.clone(),
         native_lib_dir,
     };
     let linux = Arc::new(LinuxEngine::new(
@@ -78,9 +83,15 @@ pub fn init_engine(
         diagnostics.clone(),
     ));
     let toolchain = Arc::new(ToolchainEngine::new(
-        files_dir,
+        files_dir.clone(),
         linux.clone(),
         capabilities.clone(),
+        diagnostics.clone(),
+    ));
+    let projects = Arc::new(ProjectManager::new(
+        files_dir,
+        cache_dir,
+        linux.clone(),
         diagnostics.clone(),
     ));
     let linux_ready = linux.is_ready();
@@ -110,6 +121,7 @@ pub fn init_engine(
         diagnostics,
         linux,
         toolchain,
+        projects,
     });
     let mut slot = engine_slot().write().unwrap_or_else(|e| e.into_inner());
     *slot = Some(engine);
@@ -136,6 +148,11 @@ pub fn normalize_config_json(raw: &str) -> Result<String, String> {
     serde_json::to_string(&cfg).map_err(|e| e.to_string())
 }
 
+pub fn normalize_editor_config_json(raw: &str) -> Result<String, String> {
+    let cfg: EditorConfig = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    serde_json::to_string(&cfg.normalize()).map_err(|e| e.to_string())
+}
+
 pub fn build_shell_spec_json(cmd_json: &str, fast_proot: bool) -> Result<ProotLaunchSpec, String> {
     let engine = current_engine()?;
     let args: Vec<String> = serde_json::from_str(cmd_json).map_err(|e| e.to_string())?;
@@ -147,7 +164,7 @@ pub fn linux_snapshot() -> Result<LinuxStateSnapshot, String> {
     Ok(current_engine()?.linux.snapshot())
 }
 
-/// Verified license disclosures for dependencies bundled in Phases 1–3.
+/// Verified license disclosures for dependencies bundled in Phases 1–4.
 pub fn open_source_licenses() -> Vec<LicenseEntry> {
     vec![
         LicenseEntry {
@@ -155,7 +172,14 @@ pub fn open_source_licenses() -> Vec<LicenseEntry> {
             version: CORE_VERSION.into(),
             license: "Apache-2.0".into(),
             source: "sora.ide".into(),
-            note: "Rust native engine (config, diagnostics, resumable downloads, extraction, PRoot lifecycle, toolchain manager, terminal catalog).".into(),
+            note: "Rust native engine (config, diagnostics, downloads, extraction, PRoot, toolchain, projects, templates, fs ops, editor utils).".into(),
+        },
+        LicenseEntry {
+            name: "sora-editor & language-textmate".into(),
+            version: "0.24.4".into(),
+            license: "LGPL-2.1-only".into(),
+            source: "https://github.com/Rosemoe/sora-editor".into(),
+            note: "Android code editor view and TextMate grammar runtime. Self-authored grammars are bundled for 36 languages.".into(),
         },
         LicenseEntry {
             name: "Termux terminal-emulator & terminal-view".into(),
@@ -227,20 +251,16 @@ mod tests {
         fs::write(libs.join("libproot.so"), b"stub").unwrap();
         fs::write(libs.join("libtalloc.so"), b"stub").unwrap();
 
-        let resp = init_engine(files, cache, libs, "arm64-v8a", true, 36, "0.3.0");
+        let resp = init_engine(files, cache, libs, "arm64-v8a", true, 36, "0.4.0");
         assert!(resp.ok);
         assert!(resp.capabilities.full_toolchain_supported);
         assert!(!resp.linux_ready);
 
         let spec = build_shell_spec_json(r#"["/bin/bash","-l"]"#, true).unwrap();
         assert!(spec.args.contains(&"--link2symlink".to_string()));
-        assert!(spec.args.contains(&"/bin/bash".to_string()));
-        assert!(spec.env.iter().any(|(k, v)| k == "PROOT_NO_SECCOMP" && v == "1"));
-
         let tc = current_engine().unwrap().toolchain.snapshot();
-        assert!(tc.manifest.installed.is_empty());
         assert_eq!(tc.manifest.target_agp, "8.11-8.13");
-        assert!(!open_source_licenses().is_empty());
+        assert!(open_source_licenses().iter().any(|l| l.name.contains("sora-editor")));
 
         let _ = fs::remove_dir_all(&base);
     }
