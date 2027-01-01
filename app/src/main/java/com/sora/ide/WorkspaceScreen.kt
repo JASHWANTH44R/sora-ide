@@ -37,8 +37,10 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -80,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent
 import io.github.rosemoe.sora.widget.CodeEditor
@@ -104,6 +107,7 @@ fun WorkspaceScreen(
     project: ProjectRecord,
     appSettings: AppSettings,
     editorSettings: EditorSettings,
+    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onBack: () -> Unit,
     onOpenEditorSettings: () -> Unit,
     onOpenFileManager: (String) -> Unit,
@@ -117,6 +121,16 @@ fun WorkspaceScreen(
         "dark" -> true
         else -> isSystemInDarkTheme()
     }
+
+    val buildState by BuildController.state.collectAsStateWithLifecycle()
+    val pendingArtifact by BuildController.pendingArtifact.collectAsStateWithLifecycle()
+    var showTaskSheet by remember { mutableStateOf(false) }
+    var buildPanelExpanded by remember { mutableStateOf(false) }
+    var buildPanelTab by remember { mutableIntStateOf(0) }
+    var buildPanelHeight by remember { mutableStateOf(220.dp) }
+    var pendingJump by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
+
+    LaunchedEffect(Unit) { BuildController.refresh() }
 
     val tabs = remember(project.id) { mutableStateListOf<OpenBuffer>() }
     var activePath by remember(project.id) { mutableStateOf<String?>(null) }
@@ -465,6 +479,25 @@ fun WorkspaceScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    IconButton(
+                        onClick = {
+                            if (buildState.busy) {
+                                BuildController.stop()
+                            } else {
+                                buildPanelExpanded = true
+                                buildPanelTab = 0
+                                BuildController.startBuild(context, project, "assembleDebug", false, appSettings)
+                            }
+                        },
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Icon(
+                            if (buildState.busy) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(if (buildState.busy) R.string.build_stop else R.string.build_play),
+                            tint = if (buildState.busy) cs.error else Color(0xFF16A34A),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     IconButton(enabled = activeBuffer != null, onClick = { editorRef?.undo() }, modifier = Modifier.size(38.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = stringResource(R.string.ws_undo), modifier = Modifier.size(20.dp))
                     }
@@ -486,6 +519,13 @@ fun WorkspaceScreen(
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.ws_more), modifier = Modifier.size(20.dp))
                     }
                     DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.build_run_task)) }, onClick = { moreMenuOpen = false; showTaskSheet = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.build_rebuild)) }, onClick = {
+                            moreMenuOpen = false
+                            buildPanelExpanded = true
+                            buildPanelTab = 0
+                            BuildController.startBuild(context, project, "assembleDebug", true, appSettings)
+                        })
                         DropdownMenuItem(text = { Text(stringResource(R.string.ws_editor_settings)) }, onClick = { moreMenuOpen = false; onOpenEditorSettings() })
                         DropdownMenuItem(text = { Text(stringResource(R.string.fm_title)) }, onClick = { moreMenuOpen = false; onOpenFileManager(project.path) })
                         DropdownMenuItem(text = { Text(stringResource(R.string.fm_open_terminal)) }, onClick = { moreMenuOpen = false; onOpenTerminal() })
@@ -661,6 +701,13 @@ fun WorkspaceScreen(
                                     ed.setText(activeBuffer.content)
                                     suppressChange = false
                                 }
+                                pendingJump?.takeIf { it.first == activeBuffer.path }?.let { (_, line, col) ->
+                                    val safeLine = line.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                                    val safeCol = col.coerceIn(0, ed.text.getColumnCount(safeLine))
+                                    ed.setSelection(safeLine, safeCol)
+                                    ed.ensureSelectionVisible()
+                                    pendingJump = null
+                                }
                             },
                             onRelease = { editorRef = null },
                             modifier = Modifier.fillMaxSize(),
@@ -729,6 +776,57 @@ fun WorkspaceScreen(
                     }
                 }
             }
+
+            // Draggable build / log panel
+            BuildBottomPanel(
+                project = project,
+                buildState = buildState,
+                selectedTab = buildPanelTab,
+                expanded = buildPanelExpanded,
+                panelHeight = buildPanelHeight,
+                onSelectTab = { buildPanelTab = it },
+                onToggleExpanded = { buildPanelExpanded = !buildPanelExpanded },
+                onResizeBy = { delta -> buildPanelHeight = (buildPanelHeight + delta).coerceIn(140.dp, 460.dp) },
+                onJumpToProblem = { prob ->
+                    val f = File(prob.file)
+                    if (f.isFile) {
+                        openFile(f.absolutePath)
+                        pendingJump = Triple(f.absolutePath, (prob.line - 1).coerceAtLeast(0), (prob.col - 1).coerceAtLeast(0))
+                        if (activePath == f.absolutePath) {
+                            editorRef?.let { ed ->
+                                val safeLine = (prob.line - 1).coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                                val safeCol = (prob.col - 1).coerceIn(0, ed.text.getColumnCount(safeLine))
+                                ed.setSelection(safeLine, safeCol)
+                                ed.ensureSelectionVisible()
+                                pendingJump = null
+                            }
+                        }
+                    }
+                },
+            )
         }
+    }
+
+    if (showTaskSheet) {
+        RunGradleTaskSheet(
+            project = project,
+            settings = appSettings,
+            buildState = buildState,
+            onUpdateSettings = onUpdateSettings,
+            onRun = { cmd, rebuild ->
+                buildPanelExpanded = true
+                buildPanelTab = 0
+                BuildController.startBuild(context, project, cmd, rebuild, appSettings)
+            },
+            onDismiss = { showTaskSheet = false },
+        )
+    }
+
+    pendingArtifact?.let { art ->
+        ApkReadyDialog(
+            artifact = art,
+            style = appSettings.apkDialogStyle,
+            onDismiss = { BuildController.dismissArtifact() },
+        )
     }
 }

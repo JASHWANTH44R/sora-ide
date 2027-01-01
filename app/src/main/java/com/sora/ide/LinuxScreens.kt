@@ -422,6 +422,46 @@ fun LinuxScreen(
                             )
                         },
                     )
+                    SegmentedRow(
+                        title = stringResource(R.string.speed_warmup),
+                        subtitle = stringResource(R.string.speed_warmup_desc),
+                        trailing = {
+                            Switch(
+                                checked = settings.gradleWarmup,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(gradleWarmup = v) } },
+                            )
+                        },
+                    )
+                    SegmentedRow(
+                        title = stringResource(R.string.speed_config_cache),
+                        subtitle = stringResource(R.string.speed_config_cache_desc),
+                        trailing = {
+                            Switch(
+                                checked = settings.gradleConfigCache,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(gradleConfigCache = v) } },
+                            )
+                        },
+                    )
+                    SegmentedRow(
+                        title = stringResource(R.string.speed_skip_lint),
+                        subtitle = stringResource(R.string.speed_skip_lint_desc),
+                        trailing = {
+                            Switch(
+                                checked = settings.skipReleaseLint,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(skipReleaseLint = v) } },
+                            )
+                        },
+                    )
+                    SegmentedRow(
+                        title = stringResource(R.string.speed_kotlin_inproc),
+                        subtitle = stringResource(R.string.speed_kotlin_inproc_desc),
+                        trailing = {
+                            Switch(
+                                checked = settings.kotlinInProcess,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(kotlinInProcess = v) } },
+                            )
+                        },
+                    )
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

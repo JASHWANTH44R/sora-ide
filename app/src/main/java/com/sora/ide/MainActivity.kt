@@ -202,6 +202,7 @@ private fun SoraApp(
                                 project = proj,
                                 appSettings = settings,
                                 editorSettings = editorSettings,
+                                onUpdateSettings = vm::updateSettings,
                                 onBack = ::pop,
                                 onOpenEditorSettings = { push(Route.EditorSettings) },
                                 onOpenFileManager = { path -> fmInitialPath = path; push(Route.FileManager) },

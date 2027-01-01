@@ -121,7 +121,9 @@ jobs:
             "lib/arm64-v8a/libsora_core.so" \
             "lib/armeabi-v7a/libsora_core.so" \
             "lib/arm64-v8a/libproot.so" \
-            "lib/armeabi-v7a/libproot.so"; do
+            "lib/armeabi-v7a/libproot.so" \
+            "lib/arm64-v8a/libaapt2.so" \
+            "lib/armeabi-v7a/libaapt2.so"; do
             unzip -l "dist/${APK_NAME}" | grep -q "$entry" || { echo "Missing $entry in APK" >&2; exit 1; }
           done
 

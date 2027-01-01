@@ -36,6 +36,10 @@ data class AppSettings(
     val terminalFontSp: Int = 14,
     val terminalScheme: String = "midnight",
     val fastProot: Boolean = false,
+    val gradleWarmup: Boolean = true,
+    val gradleConfigCache: Boolean = false,
+    val skipReleaseLint: Boolean = true,
+    val kotlinInProcess: Boolean = true,
 ) {
     fun toJson(): String = JSONObject().apply {
         put("onboarded", onboarded)
@@ -51,6 +55,10 @@ data class AppSettings(
         put("terminal_font_sp", terminalFontSp)
         put("terminal_scheme", terminalScheme)
         put("fast_proot", fastProot)
+        put("gradle_warmup", gradleWarmup)
+        put("gradle_config_cache", gradleConfigCache)
+        put("skip_release_lint", skipReleaseLint)
+        put("kotlin_in_process", kotlinInProcess)
     }.toString()
 
     companion object {
@@ -71,6 +79,10 @@ data class AppSettings(
                     terminalFontSp = o.optInt("terminal_font_sp", fallback.terminalFontSp),
                     terminalScheme = o.optString("terminal_scheme", fallback.terminalScheme),
                     fastProot = o.optBoolean("fast_proot", fallback.fastProot),
+                    gradleWarmup = o.optBoolean("gradle_warmup", fallback.gradleWarmup),
+                    gradleConfigCache = o.optBoolean("gradle_config_cache", fallback.gradleConfigCache),
+                    skipReleaseLint = o.optBoolean("skip_release_lint", fallback.skipReleaseLint),
+                    kotlinInProcess = o.optBoolean("kotlin_in_process", fallback.kotlinInProcess),
                 )
             }.getOrDefault(fallback)
     }
@@ -150,6 +162,10 @@ object SettingsKeys {
     val TERMINAL_FONT_SP = intPreferencesKey("terminal_font_sp")
     val TERMINAL_SCHEME = stringPreferencesKey("terminal_scheme")
     val FAST_PROOT = booleanPreferencesKey("fast_proot")
+    val GRADLE_WARMUP = booleanPreferencesKey("gradle_warmup")
+    val GRADLE_CONFIG_CACHE = booleanPreferencesKey("gradle_config_cache")
+    val SKIP_RELEASE_LINT = booleanPreferencesKey("skip_release_lint")
+    val KOTLIN_IN_PROCESS = booleanPreferencesKey("kotlin_in_process")
     val EDITOR_JSON = stringPreferencesKey("editor_config_json")
     val LEGACY_MODE = intPreferencesKey("mode")
 }
@@ -183,6 +199,10 @@ class SettingsRepository(private val context: Context) {
             terminalFontSp = p[SettingsKeys.TERMINAL_FONT_SP] ?: 14,
             terminalScheme = p[SettingsKeys.TERMINAL_SCHEME] ?: "midnight",
             fastProot = p[SettingsKeys.FAST_PROOT] ?: false,
+            gradleWarmup = p[SettingsKeys.GRADLE_WARMUP] ?: true,
+            gradleConfigCache = p[SettingsKeys.GRADLE_CONFIG_CACHE] ?: false,
+            skipReleaseLint = p[SettingsKeys.SKIP_RELEASE_LINT] ?: true,
+            kotlinInProcess = p[SettingsKeys.KOTLIN_IN_PROCESS] ?: true,
         )
         return AppSettings.fromJson(NativeCore.normalizeConfig(raw.toJson()), raw)
     }
@@ -210,6 +230,10 @@ class SettingsRepository(private val context: Context) {
             prefs[SettingsKeys.TERMINAL_FONT_SP] = next.terminalFontSp
             prefs[SettingsKeys.TERMINAL_SCHEME] = next.terminalScheme
             prefs[SettingsKeys.FAST_PROOT] = next.fastProot
+            prefs[SettingsKeys.GRADLE_WARMUP] = next.gradleWarmup
+            prefs[SettingsKeys.GRADLE_CONFIG_CACHE] = next.gradleConfigCache
+            prefs[SettingsKeys.SKIP_RELEASE_LINT] = next.skipReleaseLint
+            prefs[SettingsKeys.KOTLIN_IN_PROCESS] = next.kotlinInProcess
         }
     }
 

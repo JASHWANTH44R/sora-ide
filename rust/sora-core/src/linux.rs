@@ -112,10 +112,13 @@ impl LinuxPaths {
     pub fn talloc_lib(&self) -> PathBuf {
         self.native_lib_dir.join("libtalloc.so")
     }
+    pub fn aapt2_bin(&self) -> PathBuf {
+        self.native_lib_dir.join("libaapt2.so")
+    }
 }
 
 pub struct LinuxEngine {
-    paths: LinuxPaths,
+    pub(crate) paths: LinuxPaths,
     arch: ArchCapabilities,
     diagnostics: Arc<DiagnosticsLog>,
     state: Mutex<LinuxStateSnapshot>,
@@ -197,6 +200,17 @@ impl LinuxEngine {
 
     /// Builds a complete PRoot launch spec consumed by Kotlin `TerminalSession` and Rust self-tests.
     pub fn build_shell_spec(&self, cmd: &[&str], fast_proot: bool) -> Result<ProotLaunchSpec, String> {
+        self.build_exec_spec(&[], "/root", cmd, fast_proot)
+    }
+
+    /// Builds a PRoot launch spec with custom host->guest bind mounts and guest working directory.
+    pub fn build_exec_spec(
+        &self,
+        binds: &[(String, String)],
+        workdir: &str,
+        cmd: &[&str],
+        fast_proot: bool,
+    ) -> Result<ProotLaunchSpec, String> {
         let env = self.prepare_proot_env(fast_proot)?;
         let proot_bin = self.paths.proot_bin();
         if !proot_bin.exists() {
@@ -217,15 +231,25 @@ impl LinuxEngine {
             "/proc".to_string(),
             "-b".to_string(),
             "/sys".to_string(),
+        ];
+        for (host, guest) in binds {
+            let rel = guest.trim_start_matches('/');
+            if !rel.is_empty() {
+                let _ = fs::create_dir_all(self.paths.rootfs().join(rel));
+            }
+            args.push("-b".to_string());
+            args.push(format!("{}:{}", host, guest));
+        }
+        args.extend([
             "-w".to_string(),
-            "/root".to_string(),
+            workdir.to_string(),
             "/usr/bin/env".to_string(),
             "-i".to_string(),
             "HOME=/root".to_string(),
             "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string(),
             "TERM=xterm-256color".to_string(),
             "LANG=C.UTF-8".to_string(),
-        ];
+        ]);
         for c in cmd {
             args.push((*c).to_string());
         }

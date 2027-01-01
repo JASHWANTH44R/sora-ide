@@ -75,6 +75,18 @@ pub struct AppConfig {
     pub terminal_font_sp: u32,
     pub terminal_scheme: TerminalColorScheme,
     pub fast_proot: bool,
+    #[serde(default = "default_true")]
+    pub gradle_warmup: bool,
+    #[serde(default)]
+    pub gradle_config_cache: bool,
+    #[serde(default = "default_true")]
+    pub skip_release_lint: bool,
+    #[serde(default = "default_true")]
+    pub kotlin_in_process: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for AppConfig {
@@ -93,6 +105,10 @@ impl Default for AppConfig {
             terminal_font_sp: 14,
             terminal_scheme: TerminalColorScheme::Midnight,
             fast_proot: false,
+            gradle_warmup: true,
+            gradle_config_cache: false,
+            skip_release_lint: true,
+            kotlin_in_process: true,
         }
     }
 }

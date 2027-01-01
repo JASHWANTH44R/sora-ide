@@ -37,6 +37,36 @@ data class FsEntry(val name: String, val path: String, val isDir: Boolean, val s
 data class FileReadResult(val ok: Boolean, val path: String, val content: String, val sha256: String, val modifiedMs: Long, val languageId: String, val isImage: Boolean, val isBinary: Boolean, val isTooLarge: Boolean, val error: String?)
 data class FileWriteResult(val ok: Boolean, val conflict: String?, val diskSha256: String?, val diskContent: String?, val newSha256: String?, val modifiedMs: Long, val error: String?)
 
+// Phase 5 models
+data class BuildStage(val id: String, val label: String, val status: String, val elapsedMs: Long, val tasksRan: Int, val tasksUpToDate: Int, val tasksCached: Int)
+data class BuildProblem(val severity: String, val file: String, val line: Int, val col: Int, val message: String, val source: String)
+data class BuildArtifact(val path: String, val fileName: String, val kind: String, val sizeBytes: Long, val buildTimeMs: Long, val sha256: String, val signatures: List<String>)
+data class GradleTaskInfo(val name: String, val group: String, val description: String)
+data class AppLogEntry(val id: Long, val timestampMs: Long, val packageName: String, val level: String, val tag: String, val message: String, val stackTrace: String?)
+data class BuildStateSnapshot(
+    val busy: Boolean = false,
+    val done: Boolean = false,
+    val ok: Boolean = false,
+    val projectId: String = "",
+    val command: String = "assembleDebug",
+    val rebuild: Boolean = false,
+    val exitCode: Int? = null,
+    val elapsedMs: Long = 0L,
+    val statusMessage: String = "",
+    val error: String? = null,
+    val recoveryHint: String? = null,
+    val rawOutput: String = "",
+    val stages: List<BuildStage> = emptyList(),
+    val ranTotal: Int = 0,
+    val upToDateTotal: Int = 0,
+    val cachedTotal: Int = 0,
+    val problems: List<BuildProblem> = emptyList(),
+    val artifact: BuildArtifact? = null,
+    val tasksLoading: Boolean = false,
+    val tasksError: String? = null,
+    val allTasks: List<GradleTaskInfo> = emptyList(),
+)
+
 object NativeCore {
     @Volatile private var loadError: String? = null
     init { runCatching { System.loadLibrary("sora_core") }.onFailure { loadError = it.message ?: it.javaClass.simpleName } }
@@ -285,6 +315,133 @@ object NativeCore {
         )
     }
 
+    // Phase 5 build & app log methods
+    fun buildSnapshot(): BuildStateSnapshot = if (!isLoaded) BuildStateSnapshot(error = loadError) else runCatching { parseBuildSnapshot(nativeBuildSnapshot()) }.getOrElse { BuildStateSnapshot(error = it.message) }
+    fun buildValidate(rawCmd: String): Result<List<String>> = if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+        val o = JSONObject(nativeBuildValidate(rawCmd))
+        if (!o.optBoolean("ok", false)) error(o.optString("error", "Invalid command"))
+        val arr = o.getJSONArray("tokens")
+        List(arr.length()) { arr.getString(it) }
+    }
+    fun buildRun(projectId: String, projectPath: String, rawCmd: String, rebuild: Boolean, settings: AppSettings): BuildStateSnapshot {
+        if (!isLoaded) return BuildStateSnapshot(error = loadError)
+        val speed = JSONObject().apply {
+            put("fast_proot", settings.fastProot)
+            put("gradle_warmup", settings.gradleWarmup)
+            put("gradle_config_cache", settings.gradleConfigCache)
+            put("skip_release_lint", settings.skipReleaseLint)
+            put("kotlin_in_process", settings.kotlinInProcess)
+        }.toString()
+        return runCatching { parseBuildSnapshot(nativeBuildRun(projectId, projectPath, rawCmd, rebuild, speed)) }
+            .getOrElse { BuildStateSnapshot(error = it.message) }
+    }
+    fun buildStop() { if (isLoaded) runCatching { nativeBuildStop() } }
+    fun buildClear() { if (isLoaded) runCatching { nativeBuildClear() } }
+    fun buildRecentTasks(projectId: String): List<String> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeBuildRecentTasks(projectId))
+        List(arr.length()) { arr.getString(it) }
+    }.getOrDefault(emptyList())
+    fun buildLoadTasks(projectId: String, projectPath: String, fastProot: Boolean): Result<List<GradleTaskInfo>> = if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+        val o = JSONObject(nativeBuildLoadTasks(projectId, projectPath, fastProot))
+        if (!o.optBoolean("ok", false)) error(o.optString("error", "Failed loading tasks"))
+        val arr = o.getJSONArray("tasks")
+        List(arr.length()) { i -> arr.getJSONObject(i).let { GradleTaskInfo(it.getString("name"), it.getString("group"), it.getString("description")) } }
+    }
+    fun buildAiPrompt(projectName: String): String = if (!isLoaded) "" else runCatching { nativeBuildAiPrompt(projectName) }.getOrDefault("")
+    fun appLogPush(packageName: String, level: String, tag: String, message: String, stackTrace: String = "") {
+        if (isLoaded) runCatching { nativeAppLogPush(packageName, level, tag, message, stackTrace) }
+    }
+    fun appLogList(levelFilter: String = "all", query: String = ""): List<AppLogEntry> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeAppLogList(levelFilter, query))
+        List(arr.length()) { i ->
+            arr.getJSONObject(i).let {
+                AppLogEntry(
+                    it.getLong("id"),
+                    it.getLong("timestamp_ms"),
+                    it.getString("package_name"),
+                    it.getString("level"),
+                    it.getString("tag"),
+                    it.getString("message"),
+                    it.optString("stack_trace").takeIf { s -> s.isNotEmpty() && s != "null" },
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+    fun appLogClear() { if (isLoaded) runCatching { nativeAppLogClear() } }
+
+    fun parseBuildSnapshot(json: String): BuildStateSnapshot {
+        val o = JSONObject(json)
+        val stagesArr = o.optJSONArray("stages") ?: JSONArray()
+        val stages = List(stagesArr.length()) { i ->
+            stagesArr.getJSONObject(i).let {
+                BuildStage(
+                    it.getString("id"),
+                    it.getString("label"),
+                    it.getString("status"),
+                    it.getLong("elapsed_ms"),
+                    it.getInt("tasks_ran"),
+                    it.getInt("tasks_up_to_date"),
+                    it.getInt("tasks_cached"),
+                )
+            }
+        }
+        val probsArr = o.optJSONArray("problems") ?: JSONArray()
+        val problems = List(probsArr.length()) { i ->
+            probsArr.getJSONObject(i).let {
+                BuildProblem(
+                    it.getString("severity"),
+                    it.getString("file"),
+                    it.getInt("line"),
+                    it.getInt("col"),
+                    it.getString("message"),
+                    it.getString("source"),
+                )
+            }
+        }
+        val artObj = o.optJSONObject("artifact")
+        val artifact = artObj?.let { a ->
+            val sigArr = a.optJSONArray("signatures") ?: JSONArray()
+            BuildArtifact(
+                a.getString("path"),
+                a.getString("file_name"),
+                a.getString("kind"),
+                a.getLong("size_bytes"),
+                a.getLong("build_time_ms"),
+                a.getString("sha256"),
+                List(sigArr.length()) { sigArr.getString(it) },
+            )
+        }
+        val tasksArr = o.optJSONArray("all_tasks") ?: JSONArray()
+        val allTasks = List(tasksArr.length()) { i ->
+            tasksArr.getJSONObject(i).let {
+                GradleTaskInfo(it.getString("name"), it.getString("group"), it.getString("description"))
+            }
+        }
+        return BuildStateSnapshot(
+            busy = o.optBoolean("busy"),
+            done = o.optBoolean("done"),
+            ok = o.optBoolean("ok"),
+            projectId = o.optString("project_id"),
+            command = o.optString("command", "assembleDebug"),
+            rebuild = o.optBoolean("rebuild"),
+            exitCode = if (o.isNull("exit_code")) null else o.optInt("exit_code"),
+            elapsedMs = o.optLong("elapsed_ms"),
+            statusMessage = o.optString("status_message"),
+            error = o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+            recoveryHint = o.optString("recovery_hint").takeIf { it.isNotEmpty() && it != "null" },
+            rawOutput = o.optString("raw_output"),
+            stages = stages,
+            ranTotal = o.optInt("ran_total"),
+            upToDateTotal = o.optInt("up_to_date_total"),
+            cachedTotal = o.optInt("cached_total"),
+            problems = problems,
+            artifact = artifact,
+            tasksLoading = o.optBoolean("tasks_loading"),
+            tasksError = o.optString("tasks_error").takeIf { it.isNotEmpty() && it != "null" },
+            allTasks = allTasks,
+        )
+    }
+
     private external fun nativeInit(filesDir: String, cacheDir: String, nativeLibDir: String, abi: String, is64Bit: Boolean, androidSdk: Int, appVersion: String): String
     private external fun nativeGetCapabilities(): String
     private external fun nativeNormalizeConfig(configJson: String): String
@@ -342,4 +499,15 @@ object NativeCore {
     private external fun nativeFileWrite(path: String, content: String, expectedSha256: String, force: Boolean): String
     private external fun nativeToggleComment(text: String, startLine: Int, endLine: Int, langId: String): String
     private external fun nativeFormatCode(text: String, langId: String, tabWidth: Int): String
+    private external fun nativeBuildSnapshot(): String
+    private external fun nativeBuildValidate(rawCmd: String): String
+    private external fun nativeBuildRun(projectId: String, projectPath: String, rawCmd: String, rebuild: Boolean, speedJson: String): String
+    private external fun nativeBuildStop()
+    private external fun nativeBuildClear()
+    private external fun nativeBuildRecentTasks(projectId: String): String
+    private external fun nativeBuildLoadTasks(projectId: String, projectPath: String, fastProot: Boolean): String
+    private external fun nativeBuildAiPrompt(projectName: String): String
+    private external fun nativeAppLogPush(packageName: String, level: String, tag: String, message: String, stackTrace: String)
+    private external fun nativeAppLogList(levelFilter: String, query: String): String
+    private external fun nativeAppLogClear()
 }

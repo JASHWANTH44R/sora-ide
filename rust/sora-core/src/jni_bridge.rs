@@ -1,3 +1,4 @@
+use crate::build::{validate_gradle_command, BuildSpeedOptions};
 use crate::diagnostics::{redact_secrets, Severity};
 use crate::fs_ops;
 use crate::templates::{templates_catalog, TemplateRequest};
@@ -454,3 +455,100 @@ pub extern "system" fn Java_com_sora_ide_NativeCore_nativeFormatCode(
     let res = fs_ops::format_code(&t, &l, tab_width.max(2) as usize);
     to_jstring(&mut env, &res)
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeBuildSnapshot(mut env: JNIEnv, _class: JClass) -> jstring {
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.build.snapshot()).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeBuildValidate(mut env: JNIEnv, _class: JClass, raw_cmd: JString) -> jstring {
+    let cmd = get_str(&mut env, &raw_cmd);
+    guarded_json(&mut env, || {
+        let tokens = validate_gradle_command(&cmd)?;
+        Ok(json!({ "ok": true, "tokens": tokens }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeBuildRun(
+    mut env: JNIEnv, _class: JClass,
+    project_id: JString, project_path: JString, raw_cmd: JString, rebuild: jboolean, speed_json: JString,
+) -> jstring {
+    let pid = get_str(&mut env, &project_id);
+    let ppath = get_str(&mut env, &project_path);
+    let cmd = get_str(&mut env, &raw_cmd);
+    let sjson = get_str(&mut env, &speed_json);
+    guarded_json(&mut env, || {
+        let speed: BuildSpeedOptions = serde_json::from_str(&sjson).unwrap_or_default();
+        let snap = current_engine()?.build.run_build(&pid, &ppath, &cmd, rebuild == JNI_TRUE, speed);
+        serde_json::to_string(&snap).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeBuildStop(_env: JNIEnv, _class: JClass) {
+    let _ = catch_unwind(|| { if let Ok(engine) = current_engine() { engine.build.stop(); } });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeBuildClear(_env: JNIEnv, _class: JClass) {
+    let _ = catch_unwind(|| { if let Ok(engine) = current_engine() { engine.build.clear_output(); } });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeBuildRecentTasks(mut env: JNIEnv, _class: JClass, project_id: JString) -> jstring {
+    let pid = get_str(&mut env, &project_id);
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.build.recent_tasks(&pid)).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeBuildLoadTasks(
+    mut env: JNIEnv, _class: JClass, project_id: JString, project_path: JString, fast_proot: jboolean,
+) -> jstring {
+    let pid = get_str(&mut env, &project_id);
+    let ppath = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || {
+        let tasks = current_engine()?.build.load_tasks(&pid, &ppath, fast_proot == JNI_TRUE)?;
+        Ok(json!({ "ok": true, "tasks": tasks }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeBuildAiPrompt(mut env: JNIEnv, _class: JClass, project_name: JString) -> jstring {
+    let pname = get_str(&mut env, &project_name);
+    let text = current_engine().map(|e| e.build.format_ai_prompt(&pname)).unwrap_or_default();
+    to_jstring(&mut env, &text)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAppLogPush(
+    mut env: JNIEnv, _class: JClass,
+    package_name: JString, level: JString, tag: JString, message: JString, stack_trace: JString,
+) {
+    let pkg = get_str(&mut env, &package_name);
+    let lvl = get_str(&mut env, &level);
+    let tg = get_str(&mut env, &tag);
+    let msg = get_str(&mut env, &message);
+    let st = get_str(&mut env, &stack_trace);
+    let _ = catch_unwind(|| {
+        if let Ok(engine) = current_engine() {
+            engine.build.push_app_log(&pkg, &lvl, &tg, &msg, if st.is_empty() { None } else { Some(st.as_str()) });
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAppLogList(
+    mut env: JNIEnv, _class: JClass, level_filter: JString, query: JString,
+) -> jstring {
+    let lvl = get_str(&mut env, &level_filter);
+    let q = get_str(&mut env, &query);
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.build.list_app_logs(&lvl, &q)).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAppLogClear(_env: JNIEnv, _class: JClass) {
+    let _ = catch_unwind(|| { if let Ok(engine) = current_engine() { engine.build.clear_app_logs(); } });
+}
+

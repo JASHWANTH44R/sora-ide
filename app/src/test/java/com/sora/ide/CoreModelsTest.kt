@@ -187,4 +187,45 @@ class CoreModelsTest {
         assertFalse(conflict.ok)
         assertEquals("modified", conflict.conflict)
     }
+
+    @Test
+    fun parsesBuildStateSnapshotWithProblemsAndArtifact() {
+        val snap = NativeCore.parseBuildSnapshot(
+            """
+            {
+              "busy": false,
+              "done": true,
+              "ok": true,
+              "project_id": "demo",
+              "command": "assembleDebug",
+              "rebuild": false,
+              "exit_code": 0,
+              "elapsed_ms": 14200,
+              "status_message": "Build succeeded",
+              "error": null,
+              "recovery_hint": null,
+              "raw_output": "> Task :app:compileDebugKotlin",
+              "stages": [{"id":"compile","label":"Compile","status":"done","elapsed_ms":8100,"tasks_ran":1,"tasks_up_to_date":2,"tasks_cached":0}],
+              "ran_total": 1,
+              "up_to_date_total": 2,
+              "cached_total": 0,
+              "problems": [{"severity":"warn","file":"/p/Main.kt","line":12,"col":5,"message":"Unused var","source":"kotlin"}],
+              "artifact": {"path":"/p/app-debug.apk","file_name":"app-debug.apk","kind":"apk","size_bytes":1024,"build_time_ms":14200,"sha256":"abcd","signatures":["v1 (JAR)","v2/v3"]},
+              "tasks_loading": false,
+              "tasks_error": null,
+              "all_tasks": [{"name":"assembleDebug","group":"Build","description":"Assemble debug APK"}]
+            }
+            """.trimIndent(),
+        )
+        assertTrue(snap.ok)
+        assertEquals(0, snap.exitCode)
+        assertEquals("compile", snap.stages[0].id)
+        assertEquals(12, snap.problems[0].line)
+        assertEquals("app-debug.apk", snap.artifact?.fileName)
+        assertEquals(2, snap.artifact?.signatures?.size)
+        assertEquals("assembleDebug", snap.allTasks[0].name)
+
+        val settings = AppSettings(gradleWarmup = false, gradleConfigCache = true, skipReleaseLint = false, kotlinInProcess = true)
+        assertEquals(settings, AppSettings.fromJson(settings.toJson()))
+    }
 }

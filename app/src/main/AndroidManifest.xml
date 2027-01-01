@@ -41,6 +41,20 @@
                 android:value="Runs the user's local Linux shell, PRoot installer, and self-test"/>
         </service>
 
+        <service
+            android:name=".BuildService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"/>
+
+        <receiver
+            android:name=".AppLogReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.sora.ide.ACTION_APP_LOG"/>
+                <action android:name="com.sora.ide.ACTION_APP_CRASH"/>
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -1,4 +1,5 @@
 pub mod arch;
+pub mod build;
 pub mod config;
 pub mod diagnostics;
 pub mod download;
@@ -14,6 +15,7 @@ pub mod toolchain;
 mod jni_bridge;
 
 use arch::ArchCapabilities;
+use build::BuildEngine;
 use config::{AppConfig, EditorConfig};
 use diagnostics::{DiagnosticsLog, Severity};
 use linux::{LinuxEngine, LinuxPaths, LinuxStateSnapshot, ProotLaunchSpec};
@@ -53,6 +55,7 @@ pub struct SoraEngine {
     pub linux: Arc<LinuxEngine>,
     pub toolchain: Arc<ToolchainEngine>,
     pub projects: Arc<ProjectManager>,
+    pub build: Arc<BuildEngine>,
 }
 
 static ENGINE: OnceLock<RwLock<Option<Arc<SoraEngine>>>> = OnceLock::new();
@@ -89,8 +92,13 @@ pub fn init_engine(
         diagnostics.clone(),
     ));
     let projects = Arc::new(ProjectManager::new(
-        files_dir,
+        files_dir.clone(),
         cache_dir,
+        linux.clone(),
+        diagnostics.clone(),
+    ));
+    let build = Arc::new(BuildEngine::new(
+        files_dir,
         linux.clone(),
         diagnostics.clone(),
     ));
@@ -122,6 +130,7 @@ pub fn init_engine(
         linux,
         toolchain,
         projects,
+        build,
     });
     let mut slot = engine_slot().write().unwrap_or_else(|e| e.into_inner());
     *slot = Some(engine);
@@ -208,6 +217,13 @@ pub fn open_source_licenses() -> Vec<LicenseEntry> {
             license: "BSD-3-Clause".into(),
             source: "https://github.com/termux/libandroid-shmem".into(),
             note: "System V shared memory shim for Android.".into(),
+        },
+        LicenseEntry {
+            name: "aapt2 (static arm64/arm32)".into(),
+            version: "37.0.0".into(),
+            license: "Apache-2.0".into(),
+            source: "https://github.com/lzhiyong/android-sdk-tools".into(),
+            note: "Statically linked Android Asset Packaging Tool bundled as libaapt2.so for on-device Gradle resource builds.".into(),
         },
         LicenseEntry {
             name: "Ubuntu Base 24.04 LTS".into(),
