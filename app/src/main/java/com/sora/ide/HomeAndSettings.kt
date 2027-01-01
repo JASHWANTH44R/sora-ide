@@ -596,7 +596,6 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
 
 @Composable
 fun AboutScreen(initInfo: InitResult, onBack: () -> Unit) {
-    val licenses = remember { NativeCore.licenses() }
     val caps = initInfo.capabilities
     ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -624,18 +623,6 @@ fun AboutScreen(initInfo: InitResult, onBack: () -> Unit) {
             }
             SectionHeader(stringResource(R.string.about_credits_title))
             SegmentedCard(contentPadding = PaddingValues(16.dp)) { Text(stringResource(R.string.about_credits_body), style = MaterialTheme.typography.bodyMedium) }
-            SectionHeader(stringResource(R.string.about_licenses_title))
-            BannerCard(stringResource(R.string.about_licenses_title), stringResource(R.string.about_licenses_note), StatusTone.Warning, Icons.Rounded.Info)
-            SegmentedCard {
-                licenses.forEachIndexed { i, lic ->
-                    SegmentedRow(
-                        title = lic.name,
-                        subtitle = "${lic.version} • ${lic.note}\n${lic.source}",
-                        trailing = { StatusChip(lic.license, StatusTone.Neutral) },
-                        showDivider = i < licenses.lastIndex,
-                    )
-                }
-            }
         }
     }
 }

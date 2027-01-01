@@ -5,9 +5,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,23 +24,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ViewQuilt
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,7 +73,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -80,14 +94,403 @@ private fun templateVisual(id: String): Pair<ImageVector, Color> = when {
     else -> Icons.Rounded.Code to Color(0xFF2563EB)
 }
 
+private fun templateCategoryTag(id: String): Int = when {
+    id == "compose" -> R.string.templates_tag_compose
+    id == "native_cpp" || id == "game_activity" -> R.string.templates_tag_native
+    id == "no_activity" -> R.string.templates_tag_module
+    else -> R.string.templates_tag_views
+}
+
+private fun matchesTemplateFilter(tpl: TemplateSpec, filter: String): Boolean = when (filter) {
+    "views" -> tpl.id in setOf("empty_views", "basic_views", "bottom_nav", "nav_drawer", "responsive_views")
+    "compose" -> tpl.id == "compose"
+    "native" -> tpl.id == "native_cpp" || tpl.id == "game_activity"
+    "kt_only" -> tpl.kotlinOnly
+    else -> true
+}
+
+@Composable
+private fun TemplateWireframePreview(
+    templateId: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDarkStage = templateId == "native_cpp" || templateId == "game_activity"
+    val frameBg = if (isDarkStage) Color(0xFF0A0F1C) else cs.surface
+    val frameBorder = if (isDarkStage) accent.copy(alpha = 0.55f) else accent.copy(alpha = 0.35f)
+    val lineColor = if (isDarkStage) Color(0xFF334155) else cs.outlineVariant.copy(alpha = 0.7f)
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.16f), accent.copy(alpha = 0.05f)),
+                ),
+            )
+            .padding(10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (templateId) {
+            "responsive_views" -> {
+                // Side-by-side phone + wide tablet two-pane preview
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Phone
+                    Box(
+                        Modifier
+                            .size(width = 22.dp, height = 42.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(frameBg)
+                            .border(1.dp, frameBorder, RoundedCornerShape(5.dp))
+                            .padding(3.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+                            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(2.dp)).background(lineColor))
+                            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(2.dp)).background(lineColor.copy(alpha = 0.6f)))
+                        }
+                    }
+                    // Tablet master-detail
+                    Box(
+                        Modifier
+                            .size(width = 38.dp, height = 42.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(frameBg)
+                            .border(1.dp, frameBorder, RoundedCornerShape(5.dp))
+                            .padding(3.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                                Column(Modifier.width(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(1.dp)).background(accent.copy(alpha = 0.45f)))
+                                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(1.dp)).background(lineColor))
+                                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(1.dp)).background(lineColor))
+                                }
+                                Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(2.dp)).background(accent.copy(alpha = 0.14f)))
+                            }
+                        }
+                    }
+                }
+            }
+            "no_activity" -> {
+                // Bare Gradle/module card
+                Box(
+                    Modifier
+                        .size(width = 52.dp, height = 64.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(frameBg)
+                        .border(1.dp, frameBorder, RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Rounded.Android, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                        Box(Modifier.width(28.dp).height(4.dp).clip(CircleShape).background(lineColor))
+                        Box(Modifier.width(20.dp).height(4.dp).clip(CircleShape).background(accent.copy(alpha = 0.5f)))
+                    }
+                }
+            }
+            else -> {
+                // Mini phone shell
+                Box(
+                    Modifier
+                        .size(width = 50.dp, height = 74.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(frameBg)
+                        .border(1.2.dp, frameBorder, RoundedCornerShape(9.dp))
+                        .padding(4.dp),
+                ) {
+                    when (templateId) {
+                        "empty_views" -> {
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.width(12.dp).height(2.5.dp).clip(CircleShape).background(lineColor))
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Box(Modifier.width(26.dp).height(5.dp).clip(CircleShape).background(accent))
+                                    Box(Modifier.width(18.dp).height(3.dp).clip(CircleShape).background(lineColor))
+                                }
+                                Spacer(Modifier.height(4.dp))
+                            }
+                        }
+                        "basic_views" -> {
+                            Box(Modifier.fillMaxSize()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+                                    Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(3.dp)).background(accent.copy(alpha = 0.14f)))
+                                    Box(Modifier.width(26.dp).height(4.dp).clip(CircleShape).background(lineColor))
+                                    Box(Modifier.width(20.dp).height(8.dp).clip(CircleShape).background(accent.copy(alpha = 0.55f)))
+                                }
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(13.dp)
+                                        .clip(CircleShape)
+                                        .background(accent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(9.dp))
+                                }
+                            }
+                        }
+                        "bottom_nav" -> {
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Box(Modifier.width(24.dp).height(5.dp).clip(CircleShape).background(accent.copy(alpha = 0.8f)))
+                                    Box(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(4.dp)).background(accent.copy(alpha = 0.15f)))
+                                    Box(Modifier.width(30.dp).height(3.dp).clip(CircleShape).background(lineColor))
+                                }
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(accent.copy(alpha = 0.14f))
+                                        .padding(horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.size(5.dp).clip(CircleShape).background(accent))
+                                    Box(Modifier.size(4.dp).clip(CircleShape).background(lineColor))
+                                    Box(Modifier.size(4.dp).clip(CircleShape).background(lineColor))
+                                }
+                            }
+                        }
+                        "nav_drawer" -> {
+                            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Column(
+                                    Modifier
+                                        .width(16.dp)
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(accent.copy(alpha = 0.22f))
+                                        .padding(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(accent))
+                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(accent.copy(alpha = 0.7f)))
+                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(lineColor))
+                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(lineColor))
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Icon(Icons.Rounded.Menu, contentDescription = null, tint = accent, modifier = Modifier.size(9.dp))
+                                    Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(2.dp)).background(lineColor.copy(alpha = 0.6f)))
+                                    Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(2.dp)).background(lineColor.copy(alpha = 0.35f)))
+                                }
+                            }
+                        }
+                        "compose" -> {
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(26.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(Brush.linearGradient(listOf(accent, Color(0xFF0EA5E9)))),
+                                )
+                                Box(Modifier.width(28.dp).height(4.dp).clip(CircleShape).background(accent.copy(alpha = 0.6f)))
+                                Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(4.dp)).background(accent.copy(alpha = 0.16f)))
+                                Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(accent))
+                            }
+                        }
+                        "native_cpp" -> {
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                                Text("C++", color = accent, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color(0xFF60A5FA)))
+                                    Box(Modifier.width(28.dp).height(3.dp).clip(CircleShape).background(Color(0xFF34D399)))
+                                    Box(Modifier.width(34.dp).height(3.dp).clip(CircleShape).background(accent))
+                                    Box(Modifier.width(22.dp).height(3.dp).clip(CircleShape).background(Color(0xFF64748B)))
+                                }
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(accent.copy(alpha = 0.25f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("JNI", color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                }
+                            }
+                        }
+                        "game_activity" -> {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF1E1B4B), accent.copy(alpha = 0.55f)))),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Rounded.Gamepad, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Text("GLES", color = Color.White.copy(alpha = 0.85f), fontSize = 6.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TemplateCard(
+    tpl: TemplateSpec,
+    compactStacked: Boolean,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val (_, tint) = templateVisual(tpl.id)
+    val catTag = stringResource(templateCategoryTag(tpl.id))
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+        onClick = onClick,
+    ) {
+        if (compactStacked) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TemplateWireframePreview(
+                    templateId = tpl.id,
+                    accent = tint,
+                    modifier = Modifier.fillMaxWidth().height(98.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        tpl.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(
+                    tpl.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    StatusChip(catTag, StatusTone.Info)
+                    StatusChip(
+                        stringResource(if (tpl.kotlinOnly) R.string.kotlin_only else R.string.templates_kt_java),
+                        if (tpl.kotlinOnly) StatusTone.Info else StatusTone.Neutral,
+                    )
+                    if (tpl.minSdkFloor >= 30) {
+                        StatusChip(stringResource(R.string.min_sdk_badge, tpl.minSdkFloor), StatusTone.Warning)
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                TemplateWireframePreview(
+                    templateId = tpl.id,
+                    accent = tint,
+                    modifier = Modifier.size(width = 82.dp, height = 98.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            tpl.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(tint.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        tpl.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        StatusChip(catTag, StatusTone.Info)
+                        StatusChip(
+                            stringResource(if (tpl.kotlinOnly) R.string.kotlin_only else R.string.templates_kt_java),
+                            if (tpl.kotlinOnly) StatusTone.Info else StatusTone.Neutral,
+                        )
+                        if (tpl.minSdkFloor >= 30) {
+                            StatusChip(stringResource(R.string.min_sdk_badge, tpl.minSdkFloor), StatusTone.Warning)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TemplatePickerScreen(
     onPick: (TemplateSpec) -> Unit,
     onBack: () -> Unit,
 ) {
     val catalog = remember { NativeCore.templatesCatalog() }
-    val androidTemplates = catalog.filter { !it.comingSoon }
-    val otherTemplates = catalog.filter { it.comingSoon }
+    val androidTemplates = remember(catalog) { catalog.filter { !it.comingSoon } }
+    val otherTemplates = remember(catalog) { catalog.filter { it.comingSoon } }
+    var search by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("all") }
+
+    val filtered = remember(androidTemplates, search, filter) {
+        val q = search.trim().lowercase()
+        androidTemplates.filter { tpl ->
+            matchesTemplateFilter(tpl, filter) &&
+                (q.isEmpty() || tpl.name.lowercase().contains(q) || tpl.description.lowercase().contains(q) || tpl.id.contains(q))
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -99,42 +502,114 @@ fun TemplatePickerScreen(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SoraTopBar(
                     title = stringResource(R.string.templates_title),
-                    subtitle = stringResource(R.string.badge_9_templates),
+                    subtitle = stringResource(R.string.templates_subtitle),
                     onBack = onBack,
                 )
 
-                SectionHeader(stringResource(R.string.templates_android))
-                SegmentedCard {
-                    androidTemplates.forEachIndexed { idx, tpl ->
-                        val (icon, tint) = templateVisual(tpl.id)
-                        SegmentedRow(
-                            title = tpl.name,
-                            subtitle = tpl.description,
-                            icon = icon,
-                            iconTint = tint,
-                            showDivider = idx < androidTemplates.lastIndex,
-                            onClick = { onPick(tpl) },
-                            trailing = {
-                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    if (tpl.kotlinOnly) StatusChip(stringResource(R.string.kotlin_only), StatusTone.Info)
-                                    if (tpl.minSdkFloor >= 30) StatusChip(stringResource(R.string.min_sdk_badge, tpl.minSdkFloor), StatusTone.Warning)
-                                }
-                            },
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text(stringResource(R.string.templates_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            IconButton(onClick = { search = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        "all" to R.string.templates_filter_all,
+                        "views" to R.string.templates_filter_views,
+                        "compose" to R.string.templates_filter_compose,
+                        "native" to R.string.templates_filter_native,
+                        "kt_only" to R.string.templates_filter_kt_only,
+                    ).forEach { (id, labelRes) ->
+                        FilterChip(
+                            selected = filter == id,
+                            onClick = { filter = id },
+                            label = { Text(stringResource(labelRes)) },
                         )
                     }
                 }
 
-                SectionHeader(stringResource(R.string.templates_other))
-                SegmentedCard {
-                    otherTemplates.forEachIndexed { idx, tpl ->
-                        SegmentedRow(
-                            title = tpl.name,
-                            subtitle = tpl.description,
-                            icon = Icons.Rounded.Code,
-                            iconTint = MaterialTheme.colorScheme.outline,
-                            showDivider = idx < otherTemplates.lastIndex,
-                            trailing = { StatusChip(stringResource(R.string.coming_soon), StatusTone.Neutral) },
-                        )
+                SectionHeader(stringResource(R.string.templates_android))
+
+                if (filtered.isEmpty()) {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.Search,
+                        title = stringResource(R.string.templates_empty_title),
+                        body = stringResource(R.string.templates_empty_body),
+                        actionLabel = stringResource(R.string.templates_clear_filters),
+                        onAction = { search = ""; filter = "all" },
+                    )
+                } else {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val useTwoCols = maxWidth >= 560.dp
+                        if (useTwoCols) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                filtered.chunked(2).forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        rowItems.forEach { tpl ->
+                                            Box(Modifier.weight(1f)) {
+                                                TemplateCard(tpl = tpl, compactStacked = true, onClick = { onPick(tpl) })
+                                            }
+                                        }
+                                        if (rowItems.size == 1) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                filtered.forEach { tpl ->
+                                    TemplateCard(tpl = tpl, compactStacked = false, onClick = { onPick(tpl) })
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (otherTemplates.isNotEmpty()) {
+                    SectionHeader(stringResource(R.string.templates_other))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        otherTemplates.forEach { tpl ->
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        tpl.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    StatusChip(stringResource(R.string.coming_soon), StatusTone.Neutral)
+                                }
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))

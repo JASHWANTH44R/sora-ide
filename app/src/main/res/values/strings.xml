@@ -76,7 +76,7 @@
     <string name="home_open_diagnostics">Diagnostics</string>
     <string name="home_open_diagnostics_desc">View %1$d redacted events and recovery suggestions.</string>
     <string name="home_open_settings">Settings</string>
-    <string name="home_open_settings_desc">Appearance, Linux options, diagnostics, and licenses.</string>
+    <string name="home_open_settings_desc">Appearance, editor, Linux options, and diagnostics.</string>
     <string name="home_engine_card">Rust core %1$s • %2$s</string>
 
     <!-- Settings -->
@@ -88,7 +88,7 @@
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_diagnostics_desc">Recent events, recovery hints, secret-redacted logs.</string>
     <string name="settings_about">About sora.ide</string>
-    <string name="settings_about_desc">Version, Android info, ABI support, credits, and open-source licenses.</string>
+    <string name="settings_about_desc">App version, Rust core, Android info, ABI support, and credits.</string>
     <string name="settings_permissions">Permissions</string>
     <string name="settings_permissions_desc">Review or re-grant required Android permissions.</string>
     <string name="settings_onboarding">Replay onboarding</string>
@@ -206,8 +206,6 @@
     <string name="about_abi">Device ABI</string>
     <string name="about_credits_title">Credits</string>
     <string name="about_credits_body">Built by the sora.ide project (JASHWANTH44R) with a Rust native core engine and a Jetpack Compose Material 3 Android shell.</string>
-    <string name="about_licenses_title">Open-source licenses</string>
-    <string name="about_licenses_note">Review GPL-2.0 (PRoot) and LGPL-3.0 (libtalloc) obligations before redistributing signed release APKs.</string>
 
     <!-- Phase 3: Setup & Toolchain -->
     <string name="home_open_setup">Toolchain setup</string>
@@ -508,4 +506,21 @@
     <string name="build_status_done">Done</string>
     <string name="build_status_failed">Failed</string>
     <string name="build_jump_hint">%1$s:%2$d:%3$d</string>
+
+    <!-- Enhanced Template Picker -->
+    <string name="templates_subtitle">9 build-ready Android templates • Kotlin &amp; Java</string>
+    <string name="templates_search_hint">Search templates…</string>
+    <string name="templates_filter_all">All</string>
+    <string name="templates_filter_views">Views</string>
+    <string name="templates_filter_compose">Compose</string>
+    <string name="templates_filter_native">Native / Game</string>
+    <string name="templates_filter_kt_only">Kotlin only</string>
+    <string name="templates_tag_views">Views</string>
+    <string name="templates_tag_compose">Compose</string>
+    <string name="templates_tag_native">C++ / NDK</string>
+    <string name="templates_tag_module">Module</string>
+    <string name="templates_kt_java">Kotlin &amp; Java</string>
+    <string name="templates_empty_title">No matching templates</string>
+    <string name="templates_empty_body">Try a different search term or reset the active filter.</string>
+    <string name="templates_clear_filters">Clear filters</string>
 </resources>
