@@ -1,0 +1,15 @@
+# Build outputs
+.gradle/
+build/
+app/build/
+rust/sora-core/target/
+app/src/main/jniLibs/
+
+# IDE & local config
+.idea/
+local.properties
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore

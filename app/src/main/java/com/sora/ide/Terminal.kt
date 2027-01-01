@@ -1,12 +1,24 @@
 package com.sora.ide
 
-import android.app.*
-import android.content.*
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.PowerManager
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
-import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
@@ -14,62 +26,184 @@ import com.termux.view.TerminalViewClient
 
 class TerminalService : Service() {
     private var lock: PowerManager.WakeLock? = null
+
     override fun onBind(intent: Intent?) = null
+
     override fun onCreate() {
         super.onCreate()
-        lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sora:terminal").apply { acquire() }
+        val pm = getSystemService(PowerManager::class.java)
+        lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sora.ide:terminal").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
     }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel("terminal", getString(R.string.terminal), NotificationManager.IMPORTANCE_LOW))
-        startForeground(1, Notification.Builder(this, "terminal").setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(getString(R.string.app_name)).setContentText(getString(R.string.running)).build())
-        if (intent?.getBooleanExtra("release", false) == true && Terminals.sessions.isEmpty() && !Linux.state.value.busy) stopSelf()
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, getString(R.string.terminal), NotificationManager.IMPORTANCE_LOW),
+        )
+        val openApp = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val text = intent?.getStringExtra(EXTRA_STATUS)
+            ?: when {
+                Linux.state.value.busy -> getString(R.string.service_installing)
+                Terminals.sessions.isNotEmpty() -> getString(R.string.service_shells_running, Terminals.sessions.size)
+                else -> getString(R.string.running)
+            }
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(text)
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+
+        if (intent?.getBooleanExtra(EXTRA_RELEASE, false) == true &&
+            Terminals.sessions.isEmpty() &&
+            !Linux.state.value.busy
+        ) {
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
-    override fun onDestroy() { lock?.release(); super.onDestroy() }
+
+    override fun onDestroy() {
+        lock?.let { if (it.isHeld) it.release() }
+        super.onDestroy()
+    }
 
     companion object {
-        fun start(c: Context) { c.startForegroundService(Intent(c, TerminalService::class.java)) }
-        fun release(c: Context) { runCatching { c.startService(Intent(c, TerminalService::class.java).putExtra("release", true)) } }
+        private const val CHANNEL_ID = "sora_terminal"
+        private const val NOTIFICATION_ID = 1001
+        private const val EXTRA_RELEASE = "release"
+        private const val EXTRA_STATUS = "status"
+
+        fun start(context: Context, status: String? = null) {
+            val intent = Intent(context, TerminalService::class.java).apply {
+                if (status != null) putExtra(EXTRA_STATUS, status)
+            }
+            runCatching { context.startForegroundService(intent) }
+        }
+
+        fun release(context: Context) {
+            val intent = Intent(context, TerminalService::class.java).putExtra(EXTRA_RELEASE, true)
+            runCatching { context.startService(intent) }
+        }
     }
 }
 
+class ManagedShell(
+    val id: Int,
+    val session: TerminalSession,
+    var exited: Boolean = false,
+)
+
 object Terminals : TerminalSessionClient, TerminalViewClient {
-    val sessions = mutableStateListOf<TerminalSession>()
-    var current by mutableStateOf<TerminalSession?>(null)
+    val sessions = mutableStateListOf<ManagedShell>()
+    var current by mutableStateOf<ManagedShell?>(null)
     var ctrl by mutableStateOf(false)
     var alt by mutableStateOf(false)
+    var lastError by mutableStateOf<String?>(null)
     var view: TerminalView? = null
+    private var nextId = 1
 
-    fun add(c: Context) {
-        val app = c.applicationContext
-        TerminalService.start(app)
-        val args = Linux.shell(app, "/bin/bash", "-l")
-        val env = (System.getenv() + Linux.env(app)).map { "${it.key}=${it.value}" }.toTypedArray()
-        val s = TerminalSession(args[0], app.filesDir.path, args.toTypedArray(), env, 4000, this)
-        sessions.add(s)
-        current = s
+    fun add(context: Context, fastProot: Boolean): Boolean {
+        val app = context.applicationContext
+        val spec = NativeCore.buildShellSpec(listOf("/bin/bash", "-l"), fastProot).getOrElse { err ->
+            lastError = err.message ?: err.javaClass.simpleName
+            NativeCore.recordDiagnostic("error", "terminal", lastError.orEmpty(), "Ensure Ubuntu 24.04 is installed.")
+            return false
+        }
+        lastError = null
+        val argv = buildList {
+            add(spec.executable)
+            addAll(spec.args)
+        }.toTypedArray()
+        val envMap = LinkedHashMap<String, String>()
+        envMap.putAll(System.getenv())
+        envMap.putAll(spec.env)
+        val env = envMap.map { "${it.key}=${it.value}" }.toTypedArray()
+
+        val session = TerminalSession(spec.executable, spec.cwd, argv, env, 4000, this)
+        val managed = ManagedShell(id = nextId++, session = session)
+        sessions.add(managed)
+        current = managed
+        TerminalService.start(app, app.getString(R.string.service_shells_running, sessions.size))
+        NativeCore.recordDiagnostic("info", "terminal", "Opened shell #${managed.id}")
+        return true
     }
-    fun close(c: Context, s: TerminalSession) {
-        s.finishIfRunning()
-        sessions.remove(s)
+
+    fun close(context: Context, shell: ManagedShell) {
+        runCatching { shell.session.finishIfRunning() }
+        sessions.remove(shell)
         current = sessions.lastOrNull()
-        TerminalService.release(c.applicationContext)
+        val app = context.applicationContext
+        if (sessions.isEmpty()) {
+            TerminalService.release(app)
+        } else {
+            TerminalService.start(app, app.getString(R.string.service_shells_running, sessions.size))
+        }
     }
 
-    private fun refresh(s: TerminalSession) { if (view?.mTermSession == s) view?.onScreenUpdated() }
+    fun send(text: String, appendEnter: Boolean): Boolean {
+        val target = current?.session ?: return false
+        val payload = NativeCore.sanitizeTerminalInput(text, appendEnter).getOrElse {
+            lastError = it.message
+            return false
+        }
+        target.write(payload)
+        return true
+    }
+
+    fun pasteFromClipboard(context: Context) {
+        val clip = context.getSystemService(ClipboardManager::class.java)
+            ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+            ?: return
+        current?.session?.emulator?.paste(clip)
+    }
+
+    fun showKeyboard(context: Context) {
+        val v = view ?: return
+        v.requestFocus()
+        context.getSystemService(InputMethodManager::class.java)
+            ?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    private fun refresh(changed: TerminalSession) {
+        if (view?.mTermSession == changed) {
+            view?.onScreenUpdated()
+        }
+    }
+
     private fun clipboard() = view?.context?.getSystemService(ClipboardManager::class.java)
 
     override fun onTextChanged(changedSession: TerminalSession) = refresh(changedSession)
     override fun onTitleChanged(changedSession: TerminalSession) {}
-    override fun onSessionFinished(finishedSession: TerminalSession) = refresh(finishedSession)
+    override fun onSessionFinished(finishedSession: TerminalSession) {
+        sessions.find { it.session == finishedSession }?.let {
+            it.exited = true
+            NativeCore.recordDiagnostic("info", "terminal", "Shell #${it.id} exited")
+        }
+        refresh(finishedSession)
+    }
     override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
-        clipboard()?.setPrimaryClip(ClipData.newPlainText("terminal", text))
+        clipboard()?.setPrimaryClip(ClipData.newPlainText("sora-terminal", text))
     }
     override fun onPasteTextFromClipboard(session: TerminalSession?) {
-        val text = clipboard()?.primaryClip?.getItemAt(0)?.coerceToText(view?.context) ?: return
-        current?.emulator?.paste(text.toString())
+        val ctx = view?.context ?: return
+        pasteFromClipboard(ctx)
     }
     override fun onBell(session: TerminalSession) {}
     override fun onColorsChanged(session: TerminalSession) = refresh(session)
@@ -80,7 +214,7 @@ object Terminals : TerminalSessionClient, TerminalViewClient {
     override fun onSingleTapUp(e: MotionEvent) {
         val v = view ?: return
         v.requestFocus()
-        v.context.getSystemService(InputMethodManager::class.java).showSoftInput(v, 0)
+        v.context.getSystemService(InputMethodManager::class.java)?.showSoftInput(v, 0)
     }
     override fun shouldBackButtonBeMappedToEscape() = false
     override fun shouldEnforceCharBasedInput() = true
@@ -95,15 +229,24 @@ object Terminals : TerminalSessionClient, TerminalViewClient {
     override fun readShiftKey() = false
     override fun readFnKey() = false
     override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean {
-        ctrl = false; alt = false
+        ctrl = false
+        alt = false
         return false
     }
     override fun onEmulatorSet() {}
-    override fun logError(tag: String?, message: String?) {}
-    override fun logWarn(tag: String?, message: String?) {}
+    override fun logError(tag: String?, message: String?) {
+        if (!message.isNullOrBlank()) NativeCore.recordDiagnostic("error", tag ?: "termux", message)
+    }
+    override fun logWarn(tag: String?, message: String?) {
+        if (!message.isNullOrBlank()) NativeCore.recordDiagnostic("warn", tag ?: "termux", message)
+    }
     override fun logInfo(tag: String?, message: String?) {}
     override fun logDebug(tag: String?, message: String?) {}
     override fun logVerbose(tag: String?, message: String?) {}
-    override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) {}
-    override fun logStackTrace(tag: String?, e: Exception?) {}
+    override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) {
+        NativeCore.recordDiagnostic("error", tag ?: "termux", "${message.orEmpty()}: ${e?.message.orEmpty()}")
+    }
+    override fun logStackTrace(tag: String?, e: Exception?) {
+        NativeCore.recordDiagnostic("error", tag ?: "termux", e?.message ?: e?.javaClass?.simpleName.orEmpty())
+    }
 }

@@ -1,42 +1,212 @@
 <resources>
-<string name="app_name">sora.ide</string>
-<string name="tagline">Build Android apps on your phone</string>
-<string name="p2">A real Linux build environment</string>
-<string name="p3">Your key, your code, your AI</string>
-<string name="next">Next</string>
-<string name="skip">Skip</string>
-<string name="start">Get started</string>
-<string name="perms">Permissions</string>
-<string name="notif">Notifications</string>
-<string name="files">All files access</string>
-<string name="install">Install apps</string>
-<string name="battery">Unrestricted battery</string>
-<string name="allow">Allow</string>
-<string name="done">Allowed</string>
-<string name="cont">Continue</string>
-<string name="empty">No projects yet</string>
-<string name="empty2">Project creation is not built yet.</string>
-<string name="settings">Settings</string>
-<string name="back">Back</string>
-<string name="system">System</string>
-<string name="light">Light</string>
-<string name="dark">Dark</string>
-<string name="black">True black</string>
-<string name="dynamic">Dynamic colour</string>
-<string name="loading">Loading</string>
-<string name="unavailable">This settings page could not be opened.</string>
-<string name="linux">Linux environment</string>
-<string name="terminal">Terminal</string>
-<string name="running">Linux is running</string>
-<string name="close">Close</string>
-<string name="stop">Stop</string>
-<string name="retry">Try again</string>
-<string name="selftest">Self-test</string>
-<string name="install_linux">Install Ubuntu 24.04</string>
-<string name="l_idle">Ubuntu is not installed.</string>
-<string name="l_download">Downloading Ubuntu</string>
-<string name="l_extract">Extracting</string>
-<string name="l_test">Testing</string>
-<string name="l_ready">Ubuntu is ready.</string>
-<string name="files_count">%1$d files</string>
+    <string name="app_name">sora.ide</string>
+    <string name="tagline">Build Android apps on your phone</string>
+
+    <!-- Splash / init -->
+    <string name="init_loading">Starting Rust core engine…</string>
+    <string name="init_failed">Could not start sora.ide</string>
+    <string name="init_failed_hint">The native Rust engine failed to initialize. Retry or inspect the details below.</string>
+    <string name="retry">Try again</string>
+
+    <!-- Onboarding -->
+    <string name="onboard_title_1">Build Android apps on your phone</string>
+    <string name="onboard_body_1">Write code, run Linux tools, and compile apps right inside a focused mobile workspace.</string>
+    <string name="onboard_title_2">A real Linux build environment</string>
+    <string name="onboard_body_2">Powered by a Rust core engine, PRoot, and Ubuntu 24.04 verified with SHA-256 checksums.</string>
+    <string name="onboard_title_3">Your key, your code, your AI</string>
+    <string name="onboard_body_3">Secrets are redacted from diagnostics and your files stay under your control on this device.</string>
+    <string name="next">Next</string>
+    <string name="skip">Skip</string>
+    <string name="start">Get started</string>
+    <string name="page_indicator">Page %1$d of %2$d</string>
+
+    <!-- Permissions -->
+    <string name="perms">Permissions</string>
+    <string name="perms_subtitle">Allow each permission in order to run builds, shells, and installs reliably.</string>
+    <string name="perms_progress">%1$d of %2$d allowed</string>
+    <string name="notif">Notifications</string>
+    <string name="notif_desc">Keeps Linux shells and installs running in the foreground with status updates.</string>
+    <string name="files">All files access</string>
+    <string name="files_desc">Allows reading and syncing projects across device storage when needed.</string>
+    <string name="install">Install apps</string>
+    <string name="install_desc">Lets sora.ide open APKs you build for installation on this phone.</string>
+    <string name="battery">Unrestricted battery</string>
+    <string name="battery_desc">Prevents Android from stopping long downloads or terminal sessions when the screen turns off.</string>
+    <string name="allow">Allow</string>
+    <string name="done">Allowed</string>
+    <string name="locked">Locked</string>
+    <string name="cont">Continue</string>
+    <string name="unavailable">This settings page could not be opened.</string>
+    <string name="perms_all_ready">All required permissions are allowed.</string>
+
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="stop">Stop</string>
+    <string name="clear">Clear</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied to clipboard</string>
+    <string name="share">Share</string>
+    <string name="share_failed">Could not open share sheet.</string>
+    <string name="loading">Loading…</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm">Confirm</string>
+    <string name="insert">Insert</string>
+    <string name="run">Run</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_busy">Running</string>
+    <string name="status_error">Error</string>
+    <string name="status_missing">Not installed</string>
+    <string name="status_warning">Limited</string>
+    <string name="status_pass">Pass</string>
+    <string name="status_fail">Fail</string>
+
+    <!-- Home -->
+    <string name="home_env_title">Environment status</string>
+    <string name="home_env_ready">Ubuntu 24.04 is installed and ready for terminal sessions.</string>
+    <string name="home_env_missing">Ubuntu 24.04 is not installed yet. Set it up to unlock the Linux shell.</string>
+    <string name="home_arch_warning_title">32-bit device detected</string>
+    <string name="home_arch_warning_body">Ubuntu armhf shell works, but these 64-bit toolchain features are unsupported on this ABI:</string>
+    <string name="home_quick_actions">Workspace actions</string>
+    <string name="home_open_linux">Linux environment</string>
+    <string name="home_open_linux_desc">Install Ubuntu 24.04, run self-test, check network, and tune terminal style.</string>
+    <string name="home_open_terminal">Terminal</string>
+    <string name="home_open_terminal_desc">Multiple Linux shells with quick commands and verified AI CLI installers.</string>
+    <string name="home_open_terminal_locked">Install Ubuntu 24.04 first to open a shell.</string>
+    <string name="home_open_diagnostics">Diagnostics</string>
+    <string name="home_open_diagnostics_desc">View %1$d redacted events and recovery suggestions.</string>
+    <string name="home_open_settings">Settings</string>
+    <string name="home_open_settings_desc">Appearance, Linux options, diagnostics, and licenses.</string>
+    <string name="home_engine_card">Rust core %1$s • %2$s</string>
+    <string name="home_milestone_note">Phase 1–2 environment ready. Project templates and editor follow in Phases 3–4.</string>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_desc">Theme, true black, dynamic colour, accents, corners, text size, animations.</string>
+    <string name="settings_linux">Linux environment</string>
+    <string name="settings_linux_desc">PRoot status, Ubuntu 24.04 installer, self-test, network check, terminal style.</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_diagnostics_desc">Recent events, recovery hints, secret-redacted logs.</string>
+    <string name="settings_about">About sora.ide</string>
+    <string name="settings_about_desc">Version, Android info, ABI support, credits, and open-source licenses.</string>
+    <string name="settings_permissions">Permissions</string>
+    <string name="settings_permissions_desc">Review or re-grant required Android permissions.</string>
+    <string name="settings_onboarding">Replay onboarding</string>
+    <string name="settings_onboarding_desc">Show the 3-page introduction again.</string>
+
+    <!-- Appearance -->
+    <string name="appearance_title">Appearance</string>
+    <string name="section_theme">Theme</string>
+    <string name="system">System</string>
+    <string name="light">Light</string>
+    <string name="dark">Dark</string>
+    <string name="black">True black</string>
+    <string name="black_desc">Use pure #000000 surfaces in dark mode for OLED screens.</string>
+    <string name="dynamic">Dynamic colour</string>
+    <string name="dynamic_desc">Use Android wallpaper colours on Android 12+.</string>
+    <string name="dynamic_unavailable">Requires Android 12 or newer.</string>
+    <string name="section_accent">Accent colour</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_rose">Rose</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_violet">Violet</string>
+    <string name="section_corners">Corner style</string>
+    <string name="corners_sharp">Sharp</string>
+    <string name="corners_normal">Normal</string>
+    <string name="corners_round">Round</string>
+    <string name="section_text_size">Text size</string>
+    <string name="text_scale_label">%1$d%% scale</string>
+    <string name="section_animations">Animations</string>
+    <string name="anim_full">Full</string>
+    <string name="anim_reduced">Reduced</string>
+    <string name="anim_off">Off</string>
+    <string name="section_behavior">Navigation &amp; dialogs</string>
+    <string name="predictive_back">Predictive back</string>
+    <string name="predictive_back_desc">Enable Android predictive back gestures across screens.</string>
+    <string name="apk_dialog_style">APK ready dialog style</string>
+    <string name="apk_style_compact">Compact</string>
+    <string name="apk_style_detail">Detail</string>
+    <string name="apk_style_hero">Hero</string>
+    <string name="reset_appearance">Reset appearance</string>
+
+    <!-- Linux environment -->
+    <string name="linux">Linux environment</string>
+    <string name="terminal">Terminal</string>
+    <string name="running">Linux is running</string>
+    <string name="service_shells_running">%1$d shell(s) active</string>
+    <string name="service_installing">Installing Ubuntu 24.04…</string>
+    <string name="selftest">Self-test</string>
+    <string name="network_check">Network check</string>
+    <string name="install_linux">Install Ubuntu 24.04</string>
+    <string name="reinstall_linux">Reinstall Ubuntu 24.04</string>
+    <string name="reinstall_confirm_title">Reinstall Ubuntu 24.04?</string>
+    <string name="reinstall_confirm_body">This removes the current rootfs and extracts a fresh verified Ubuntu 24.04 base image.</string>
+    <string name="l_idle">Ubuntu 24.04 is not installed.</string>
+    <string name="l_ready">Ubuntu 24.04 is ready.</string>
+    <string name="linux_size_arm64">Download ~29 MB • Needs ~220 MB free space (arm64)</string>
+    <string name="linux_size_armhf">Download ~26 MB • Needs ~220 MB free space (armhf)</string>
+    <string name="linux_progress_bytes">%1$s / %2$s (%3$s/s)</string>
+    <string name="linux_progress_only">%1$s downloaded (%2$s/s)</string>
+    <string name="files_count">%1$d entries extracted</string>
+    <string name="linux_selftest_title">Self-test checks</string>
+    <string name="linux_selftest_empty">Run Self-test after installation to verify OS, architecture, temp I/O, link2symlink, and DNS.</string>
+    <string name="linux_network_title">Network check</string>
+    <string name="linux_network_empty">Run Network check to verify HTTPS access to Ubuntu Base, Ports archive, and Termux.</string>
+    <string name="linux_output_title">Output log</string>
+    <string name="linux_output_empty">No installer, self-test, or network output yet.</string>
+    <string name="linux_options_title">Terminal &amp; PRoot options</string>
+    <string name="fast_proot">Fast PRoot mode</string>
+    <string name="fast_proot_desc">Sets PROOT_NO_SECCOMP=1. Turn off if a command crashes or hangs under PRoot.</string>
+    <string name="terminal_font_size">Terminal font size</string>
+    <string name="terminal_font_value">%1$d sp</string>
+    <string name="terminal_colours">Terminal colour scheme</string>
+    <string name="palette_midnight">Midnight</string>
+    <string name="palette_true_black">True black</string>
+    <string name="palette_dracula">Dracula</string>
+    <string name="palette_solarized_dark">Solarized Dark</string>
+    <string name="palette_light_paper">Paper Light</string>
+    <string name="open_terminal">Open terminal</string>
+
+    <!-- Terminal -->
+    <string name="terminal_not_ready_title">Ubuntu is not installed</string>
+    <string name="terminal_not_ready_body">Install Ubuntu 24.04 in Linux environment before launching a shell session.</string>
+    <string name="terminal_go_linux">Open Linux setup</string>
+    <string name="terminal_new_shell">New shell</string>
+    <string name="terminal_shell_name">Shell %1$d</string>
+    <string name="terminal_panel">Commands &amp; shells</string>
+    <string name="terminal_tab_shells">Shells</string>
+    <string name="terminal_tab_commands">Quick commands</string>
+    <string name="terminal_group_get_ready">Get ready</string>
+    <string name="terminal_group_ai_tools">AI coding tools</string>
+    <string name="terminal_group_handy">Handy</string>
+    <string name="terminal_no_shells">No active shells. Tap New shell to start one.</string>
+    <string name="terminal_error_title">Could not start shell</string>
+    <string name="terminal_keyboard">Keyboard</string>
+    <string name="terminal_paste">Paste</string>
+    <string name="terminal_active_count">%1$d open</string>
+    <string name="terminal_exited">Session exited</string>
+
+    <!-- Diagnostics -->
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_filter_all">All</string>
+    <string name="diagnostics_filter_info">Info</string>
+    <string name="diagnostics_filter_warn">Warn</string>
+    <string name="diagnostics_filter_error">Error</string>
+    <string name="diagnostics_empty">No diagnostic events match this filter.</string>
+    <string name="diagnostics_redaction_note">API keys, tokens, URL credentials, and passwords are redacted automatically inside Rust before logging.</string>
+    <string name="diagnostics_hint_prefix">Recovery: %1$s</string>
+
+    <!-- About -->
+    <string name="about_title">About sora.ide</string>
+    <string name="about_app_version">App version</string>
+    <string name="about_core_version">Rust core version</string>
+    <string name="about_android_version">Android version</string>
+    <string name="about_abi">Device ABI</string>
+    <string name="about_credits_title">Credits</string>
+    <string name="about_credits_body">Built by the sora.ide project (JASHWANTH44R) with a Rust native core engine and a Jetpack Compose Material 3 Android shell.</string>
+    <string name="about_licenses_title">Open-source licenses</string>
+    <string name="about_licenses_note">Review GPL-2.0 (PRoot) and LGPL-3.0 (libtalloc) obligations before redistributing signed release APKs.</string>
 </resources>
