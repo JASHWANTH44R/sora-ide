@@ -401,4 +401,45 @@
     <string name="ed_tab_width">Tab width</string>
     <string name="ed_action_bar">Action bar buttons</string>
     <string name="ed_reset">Reset editor settings</string>
+
+    <!-- UI polish labels -->
+    <string name="step_download">Download</string>
+    <string name="step_verify">Verify</string>
+    <string name="step_extract">Extract</string>
+    <string name="step_config">Config</string>
+    <string name="step_test">Test</string>
+    <string name="badge_rust_core">Rust Core</string>
+    <string name="badge_36_langs">36 Languages</string>
+    <string name="badge_9_templates">9 Templates</string>
+    <string name="badge_proot">PRoot</string>
+    <string name="badge_ubuntu">Ubuntu 24.04</string>
+    <string name="badge_sha256">SHA-256</string>
+    <string name="badge_redacted">Auto-Redacted</string>
+    <string name="badge_local">On-Device</string>
+    <string name="badge_byok">Your Key</string>
+    <string name="appearance_preview_title">Live theme preview</string>
+    <string name="appearance_preview_sample">fun build() = \"sora.ide\"</string>
+    <string name="perm_step_label">Step %1$d</string>
+    <string name="settings_group_design">Appearance &amp; Editor</string>
+    <string name="settings_group_env">Environment &amp; Toolchain</string>
+    <string name="settings_group_system">System &amp; Info</string>
+    <string name="home_actions_section">Quick actions</string>
+    <string name="home_open_arrow">Open</string>
+    <string name="linux_stage_percent">%1$d%%</string>
+    <string name="linux_preview_sample">$ sora.ide — Ubuntu 24.04 LTS ready</string>
+    <string name="new_project_preview">Output package</string>
+    <string name="import_safety_badge">Zip-slip &amp; bomb protected</string>
+    <string name="no_projects_title">No projects yet</string>
+    <string name="linux_ubuntu_title">Ubuntu 24.04 LTS</string>
+    <string name="linux_palette_preview">Live preview</string>
+    <string name="setup_installed_summary">%1$d of %2$d tools installed</string>
+    <string name="setup_install_all_size">Install all (%1$s)</string>
+    <string name="toolchain_empty_title">No tools installed</string>
+    <string name="terminal_active_label">Active</string>
+    <string name="clone_subtitle">Clone a public HTTPS or SSH Git repository into Workspace.</string>
+    <string name="import_subtitle">Import a zip archive or an existing Android folder.</string>
+    <string name="new_project_pkg_summary">%1$s • API %2$d–%3$d • %4$s</string>
+    <string name="fm_empty_title">Folder is empty</string>
+    <string name="ws_no_file_title">No file open</string>
+    <string name="ws_open_files_hint">Open the file drawer to browse, create, or import project files.</string>
 </resources>

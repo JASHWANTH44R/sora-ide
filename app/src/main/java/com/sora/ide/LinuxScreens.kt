@@ -1,5 +1,7 @@
 package com.sora.ide
 
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,16 +22,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,12 +59,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 
@@ -108,305 +116,454 @@ fun LinuxScreen(
             else -> R.string.status_missing
         },
     )
+    val stageIndex = when (state.phase) {
+        "checking", "downloading" -> 0
+        "verifying" -> 1
+        "extracting" -> 2
+        "configuring" -> 3
+        "testing" -> 4
+        "ready" -> 5
+        else -> -1
+    }
+    val steps = listOf(
+        stringResource(R.string.step_download),
+        stringResource(R.string.step_verify),
+        stringResource(R.string.step_extract),
+        stringResource(R.string.step_config),
+        stringResource(R.string.step_test),
+    )
+    val activePalette = palettes.find { it.id == settings.terminalScheme } ?: palettes.firstOrNull()
+    val previewBg = remember(activePalette) {
+        runCatching { Color(AndroidColor.parseColor(activePalette?.background ?: "#0B1020")) }.getOrDefault(Color(0xFF0B1020))
+    }
+    val previewFg = remember(activePalette) {
+        runCatching { Color(AndroidColor.parseColor(activePalette?.foreground ?: "#E6ECFF")) }.getOrDefault(Color(0xFFE6ECFF))
+    }
+    val previewCursor = remember(activePalette) {
+        runCatching { Color(AndroidColor.parseColor(activePalette?.cursor ?: "#93BAFD")) }.getOrDefault(Color(0xFF93BAFD))
+    }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SoraTopBar(
-            title = stringResource(R.string.linux),
-            subtitle = stringResource(
-                if (capabilities?.ubuntuArch == "armhf") R.string.linux_size_armhf else R.string.linux_size_arm64,
-            ),
-            onBack = onBack,
-        )
+        ResponsiveColumn {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SoraTopBar(
+                    title = stringResource(R.string.linux),
+                    subtitle = stringResource(
+                        if (capabilities?.ubuntuArch == "armhf") R.string.linux_size_armhf else R.string.linux_size_arm64,
+                    ),
+                    onBack = onBack,
+                )
 
-        SegmentedCard(contentPadding = PaddingValues(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = state.statusMessage.ifBlank {
-                        stringResource(if (state.ready) R.string.l_ready else R.string.l_idle)
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                StatusChip(statusChip, tone)
-            }
-            if (state.installedArchive != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    state.installedArchive.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (state.busy) {
-                Spacer(Modifier.height(12.dp))
-                val p = state.progress
-                if (p == null) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape))
-                } else {
-                    LinearProgressIndicator(
-                        progress = { p.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                HeroGradientCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(0xFFE95420),
+                                            MaterialTheme.colorScheme.primary,
+                                        ),
+                                    ),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Terminal,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                stringResource(R.string.linux_ubuntu_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = state.statusMessage.ifBlank {
+                                    stringResource(if (state.ready) R.string.l_ready else R.string.l_idle)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        StatusChip(statusChip, tone)
+                    }
+
+                    state.installedArchive?.let { archive ->
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        ) {
+                            Text(
+                                archive,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    StepRail(
+                        steps = steps,
+                        activeIndex = stageIndex,
+                        allDone = state.ready && !state.busy,
                     )
-                }
-                if (state.bytesDownloaded > 0L) {
-                    Spacer(Modifier.height(6.dp))
-                    val dl = ShareUtils.formatBytes(state.bytesDownloaded)
-                    val speed = ShareUtils.formatBytes(state.bytesPerSec)
-                    val text = state.totalBytes?.let { total ->
-                        stringResource(R.string.linux_progress_bytes, dl, ShareUtils.formatBytes(total), speed)
-                    } ?: stringResource(R.string.linux_progress_only, dl, speed)
-                    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (state.filesExtracted > 0L) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.files_count, state.filesExtracted.toInt()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            if (state.busy) {
-                OutlinedButton(onClick = { Linux.stop() }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.stop))
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.ready) {
-                        Button(onClick = onOpenTerminal, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
+
+                    if (state.busy) {
+                        Spacer(Modifier.height(16.dp))
+                        val p = state.progress?.coerceIn(0f, 1f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                                if (state.bytesDownloaded > 0L) {
+                                    val dl = ShareUtils.formatBytes(state.bytesDownloaded)
+                                    val speed = ShareUtils.formatBytes(state.bytesPerSec)
+                                    Text(
+                                        text = state.totalBytes?.let { total ->
+                                            stringResource(R.string.linux_progress_bytes, dl, ShareUtils.formatBytes(total), speed)
+                                        } ?: stringResource(R.string.linux_progress_only, dl, speed),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (state.filesExtracted > 0L) {
+                                    Text(
+                                        stringResource(R.string.files_count, state.filesExtracted.toInt()),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            if (p != null) {
+                                Text(
+                                    stringResource(R.string.linux_stage_percent, (p * 100f).roundToInt()),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        if (p == null) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { p },
+                                modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    if (state.busy) {
+                        OutlinedButton(
+                            onClick = { Linux.stop() },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.open_terminal))
+                            Text(stringResource(R.string.stop))
                         }
                     } else {
-                        Button(
-                            onClick = { Linux.install(context, settings.fastProot) },
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (state.ready) {
+                                Button(
+                                    onClick = onOpenTerminal,
+                                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.open_terminal))
+                                }
+                            } else {
+                                Button(
+                                    onClick = { Linux.install(context, settings.fastProot) },
+                                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(if (state.error == null) R.string.install_linux else R.string.retry))
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (state.ready) {
+                                    OutlinedButton(onClick = { Linux.selfTest(context, settings.fastProot) }) {
+                                        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.selftest))
+                                    }
+                                }
+                                OutlinedButton(onClick = { Linux.networkCheck(context) }) {
+                                    Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.network_check))
+                                }
+                                if (state.ready) {
+                                    OutlinedButton(onClick = { confirmReinstall = true }) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.reinstall_linux))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                state.error?.let { err ->
+                    BannerCard(
+                        title = stringResource(R.string.status_error),
+                        body = buildString {
+                            append(err)
+                            state.recoveryHint?.let { append("\n").append(it) }
+                        },
+                        tone = StatusTone.Error,
+                        icon = Icons.Rounded.ErrorOutline,
+                    )
+                }
+
+                // Self-test checks
+                SectionHeader(stringResource(R.string.linux_selftest_title))
+                if (state.checks.isEmpty()) {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.VerifiedUser,
+                        title = stringResource(R.string.linux_selftest_title),
+                        body = stringResource(R.string.linux_selftest_empty),
+                        actionLabel = if (state.ready && !state.busy) stringResource(R.string.selftest) else null,
+                        onAction = if (state.ready && !state.busy) ({ Linux.selfTest(context, settings.fastProot) }) else null,
+                    )
+                } else {
+                    SegmentedCard {
+                        state.checks.forEachIndexed { idx, check ->
+                            SegmentedRow(
+                                title = check.name,
+                                subtitle = check.detail,
+                                icon = if (check.passed) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                iconTint = if (check.passed) Color(0xFF16A34A) else MaterialTheme.colorScheme.error,
+                                showDivider = idx < state.checks.lastIndex,
+                                trailing = {
+                                    StatusChip(
+                                        text = stringResource(if (check.passed) R.string.status_pass else R.string.status_fail),
+                                        tone = if (check.passed) StatusTone.Success else StatusTone.Error,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // Network check report
+                SectionHeader(stringResource(R.string.linux_network_title))
+                val net = state.networkReport
+                if (net == null) {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.Public,
+                        title = stringResource(R.string.linux_network_title),
+                        body = stringResource(R.string.linux_network_empty),
+                        actionLabel = if (!state.busy) stringResource(R.string.network_check) else null,
+                        onAction = if (!state.busy) ({ Linux.networkCheck(context) }) else null,
+                    )
+                } else {
+                    SegmentedCard {
+                        net.items.forEachIndexed { idx, item ->
+                            SegmentedRow(
+                                title = item.name,
+                                subtitle = "${item.url}\n${item.detail}",
+                                icon = if (item.ok) Icons.Rounded.NetworkCheck else Icons.Rounded.ErrorOutline,
+                                iconTint = if (item.ok) Color(0xFF0F766E) else MaterialTheme.colorScheme.error,
+                                showDivider = idx < net.items.lastIndex,
+                                trailing = {
+                                    StatusChip(
+                                        text = stringResource(if (item.ok) R.string.status_pass else R.string.status_fail),
+                                        tone = if (item.ok) StatusTone.Success else StatusTone.Error,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // Terminal & PRoot options
+                SectionHeader(stringResource(R.string.linux_options_title))
+                SegmentedCard {
+                    SegmentedRow(
+                        title = stringResource(R.string.fast_proot),
+                        subtitle = stringResource(R.string.fast_proot_desc),
+                        icon = Icons.Rounded.Bolt,
+                        iconTint = Color(0xFFD97706),
+                        trailing = {
+                            Switch(
+                                checked = settings.fastProot,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(fastProot = v) } },
+                            )
+                        },
+                    )
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(if (state.error == null) R.string.install_linux else R.string.retry))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.TextFields,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(stringResource(R.string.terminal_font_size), style = MaterialTheme.typography.titleSmall)
+                            }
+                            StatusChip(
+                                text = stringResource(R.string.terminal_font_value, settings.terminalFontSp),
+                                tone = StatusTone.Info,
+                            )
                         }
+                        Slider(
+                            value = settings.terminalFontSp.toFloat(),
+                            onValueChange = { v -> onUpdateSettings { it.copy(terminalFontSp = v.roundToInt()) } },
+                            valueRange = 10f..24f,
+                            steps = 13,
+                        )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (state.ready) {
-                            OutlinedButton(onClick = { Linux.selfTest(context, settings.fastProot) }) {
-                                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.selftest))
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    )
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Palette,
+                                contentDescription = null,
+                                tint = Color(0xFF7C3AED),
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(stringResource(R.string.terminal_colours), style = MaterialTheme.typography.titleSmall)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            palettes.forEach { pal ->
+                                val selected = settings.terminalScheme == pal.id
+                                val bg = runCatching { Color(AndroidColor.parseColor(pal.background)) }.getOrDefault(Color.Black)
+                                val fg = runCatching { Color(AndroidColor.parseColor(pal.foreground)) }.getOrDefault(Color.White)
+                                Surface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = bg,
+                                    modifier = Modifier
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .border(
+                                            width = if (selected) 2.5.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = MaterialTheme.shapes.medium,
+                                        )
+                                        .clickable { onUpdateSettings { it.copy(terminalScheme = pal.id) } },
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Box(Modifier.size(10.dp).clip(CircleShape).background(fg))
+                                        Text(
+                                            paletteDisplayName(pal.id, pal.name),
+                                            color = fg,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    }
+                                }
                             }
                         }
-                        OutlinedButton(onClick = { Linux.networkCheck(context) }) {
-                            Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.network_check))
-                        }
-                        if (state.ready) {
-                            OutlinedButton(onClick = { confirmReinstall = true }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.reinstall_linux))
+                        // Live terminal palette preview
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                            color = previewBg,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.linux_palette_preview).uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = previewFg.copy(alpha = 0.6f),
+                                    letterSpacing = 0.8.sp,
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        stringResource(R.string.linux_preview_sample),
+                                        color = previewFg,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = settings.terminalFontSp.coerceIn(11, 18).sp,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(Modifier.size(width = 7.dp, height = 14.dp).background(previewCursor))
+                                }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        state.error?.let { err ->
-            BannerCard(
-                title = stringResource(R.string.status_error),
-                body = buildString {
-                    append(err)
-                    state.recoveryHint?.let { append("\n").append(it) }
-                },
-                tone = StatusTone.Error,
-                icon = Icons.Rounded.ErrorOutline,
-            )
-        }
-
-        // Self-test checks
-        SectionHeader(stringResource(R.string.linux_selftest_title))
-        if (state.checks.isEmpty()) {
-            SegmentedCard(contentPadding = PaddingValues(16.dp)) {
-                Text(
-                    stringResource(R.string.linux_selftest_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            SegmentedCard {
-                state.checks.forEachIndexed { idx, check ->
-                    SegmentedRow(
-                        title = check.name,
-                        subtitle = check.detail,
-                        icon = if (check.passed) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                        showDivider = idx < state.checks.lastIndex,
-                        trailing = {
-                            StatusChip(
-                                text = stringResource(if (check.passed) R.string.status_pass else R.string.status_fail),
-                                tone = if (check.passed) StatusTone.Success else StatusTone.Error,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-
-        // Network check report
-        SectionHeader(stringResource(R.string.linux_network_title))
-        val net = state.networkReport
-        if (net == null) {
-            SegmentedCard(contentPadding = PaddingValues(16.dp)) {
-                Text(
-                    stringResource(R.string.linux_network_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            SegmentedCard {
-                net.items.forEachIndexed { idx, item ->
-                    SegmentedRow(
-                        title = item.name,
-                        subtitle = "${item.url}\n${item.detail}",
-                        showDivider = idx < net.items.lastIndex,
-                        trailing = {
-                            StatusChip(
-                                text = stringResource(if (item.ok) R.string.status_pass else R.string.status_fail),
-                                tone = if (item.ok) StatusTone.Success else StatusTone.Error,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-
-        // Terminal & PRoot options
-        SectionHeader(stringResource(R.string.linux_options_title))
-        SegmentedCard {
-            SegmentedRow(
-                title = stringResource(R.string.fast_proot),
-                subtitle = stringResource(R.string.fast_proot_desc),
-                trailing = {
-                    Switch(
-                        checked = settings.fastProot,
-                        onCheckedChange = { v -> onUpdateSettings { it.copy(fastProot = v) } },
-                    )
-                },
-            )
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Output log
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.terminal_font_size), style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        stringResource(R.string.terminal_font_value, settings.terminalFontSp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Slider(
-                    value = settings.terminalFontSp.toFloat(),
-                    onValueChange = { v -> onUpdateSettings { it.copy(terminalFontSp = v.roundToInt()) } },
-                    valueRange = 10f..24f,
-                    steps = 13,
-                )
-            }
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-            )
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.terminal_colours), style = MaterialTheme.typography.titleSmall)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    palettes.forEach { pal ->
-                        val selected = settings.terminalScheme == pal.id
-                        val bg = runCatching { Color(android.graphics.Color.parseColor(pal.background)) }.getOrDefault(Color.Black)
-                        val fg = runCatching { Color(android.graphics.Color.parseColor(pal.foreground)) }.getOrDefault(Color.White)
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = bg,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.medium)
-                                .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                    shape = MaterialTheme.shapes.medium,
-                                )
-                                .clickable { onUpdateSettings { it.copy(terminalScheme = pal.id) } },
-                        ) {
-                            Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                Text(
-                                    paletteDisplayName(pal.id, pal.name),
-                                    color = fg,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            }
-                        }
+                    SectionHeader(stringResource(R.string.linux_output_title))
+                    Row {
+                        IconButton(
+                            enabled = state.output.isNotBlank(),
+                            onClick = { ShareUtils.copyText(context, "sora-linux-output", state.output) },
+                        ) { Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.copy)) }
+                        IconButton(
+                            enabled = state.output.isNotBlank(),
+                            onClick = { ShareUtils.shareLog(context, "sora-linux-output.txt", state.output) },
+                        ) { Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share)) }
+                        IconButton(
+                            enabled = state.output.isNotBlank(),
+                            onClick = { Linux.clearOutput() },
+                        ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.clear)) }
                     }
                 }
-            }
-        }
-
-        // Output log
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SectionHeader(stringResource(R.string.linux_output_title))
-            Row {
-                IconButton(
-                    enabled = state.output.isNotBlank(),
-                    onClick = { ShareUtils.copyText(context, "sora-linux-output", state.output) },
-                ) { Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.copy)) }
-                IconButton(
-                    enabled = state.output.isNotBlank(),
-                    onClick = { ShareUtils.shareLog(context, "sora-linux-output.txt", state.output) },
-                ) { Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share)) }
-                IconButton(
-                    enabled = state.output.isNotBlank(),
-                    onClick = { Linux.clearOutput() },
-                ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.clear)) }
-            }
-        }
-        SegmentedCard(contentPadding = PaddingValues(14.dp)) {
-            if (state.output.isBlank()) {
-                Text(
-                    stringResource(R.string.linux_output_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ConsoleLogBox(
+                    text = state.output,
+                    emptyText = stringResource(R.string.linux_output_empty),
                 )
-            } else {
-                Text(
-                    state.output.trimEnd(),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                )
+                Spacer(Modifier.height(8.dp))
             }
         }
     }

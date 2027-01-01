@@ -5,7 +5,10 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -21,21 +24,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
@@ -45,7 +46,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,12 +69,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.rosemoe.sora.event.ContentChangeEvent
@@ -306,20 +310,31 @@ fun WorkspaceScreen(
         }
     }
 
+    val cs = MaterialTheme.colorScheme
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(modifier = Modifier.width(300.dp)) {
-                Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModalDrawerSheet(modifier = Modifier.width(304.dp)) {
+                Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        SoraBrandMark(size = 34.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(project.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(project.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(project.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                project.packageName,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         IconButton(onClick = { onOpenTerminal() }) {
                             Icon(Icons.Rounded.Terminal, contentDescription = stringResource(R.string.fm_open_terminal))
                         }
                     }
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(enabled = treeDir != project.path, onClick = {
                             File(treeDir).parentFile?.absolutePath?.takeIf { it.startsWith(project.path) }?.let { treeDir = it }
@@ -348,58 +363,78 @@ fun WorkspaceScreen(
                             reloadTree()
                         }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.fm_paste)) }
                     }
-                    treeError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                    Text(
-                        treeDir.removePrefix(project.path).ifBlank { "/" },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    treeError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.error) }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            treeDir.removePrefix(project.path).ifBlank { "/" },
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         treeEntries.forEach { entry ->
                             var menu by remember { mutableStateOf(false) }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            val (icon, tint) = fileEntryStyle(entry)
+                            val isActiveFile = entry.path == activePath
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.small,
+                                color = if (isActiveFile) cs.primaryContainer.copy(alpha = 0.5f) else Color.Transparent,
                             ) {
-                                TextButton(
-                                    onClick = {
-                                        if (entry.isDir) treeDir = entry.path
-                                        else {
-                                            openFile(entry.path)
-                                            scope.launch { drawerState.close() }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            if (entry.isDir) treeDir = entry.path
+                                            else {
+                                                openFile(entry.path)
+                                                scope.launch { drawerState.close() }
+                                            }
                                         }
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(
-                                        when {
-                                            entry.isDir -> Icons.Rounded.Folder
-                                            entry.isImage -> Icons.Rounded.Image
-                                            else -> Icons.Rounded.Description
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(MaterialTheme.shapes.extraSmall)
+                                            .background(tint.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        entry.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isActiveFile) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(entry.name, modifier = Modifier.weight(1f), maxLines = 1)
-                                }
-                                IconButton(onClick = { menu = true }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
-                                }
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy_path)) }, onClick = { menu = false; ShareUtils.copyText(context, "path", entry.path) })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy)) }, onClick = { menu = false; treeClipboard = entry.path to false })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.fm_move)) }, onClick = { menu = false; treeClipboard = entry.path to true })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.fm_rename)) }, onClick = {
-                                        menu = false
-                                        treeDialog = Triple(context.getString(R.string.fm_rename), entry.name) { name ->
-                                            NativeCore.fsRename(entry.path, name).onFailure { treeError = it.message }
-                                            reloadTree()
-                                        }
-                                    })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.home_menu_delete)) }, onClick = { menu = false; treeDeleteTarget = entry })
+                                    IconButton(onClick = { menu = true }, modifier = Modifier.size(30.dp)) {
+                                        Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
+                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy_path)) }, onClick = { menu = false; ShareUtils.copyText(context, "path", entry.path) })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy)) }, onClick = { menu = false; treeClipboard = entry.path to false })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_move)) }, onClick = { menu = false; treeClipboard = entry.path to true })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_rename)) }, onClick = {
+                                            menu = false
+                                            treeDialog = Triple(context.getString(R.string.fm_rename), entry.name) { name ->
+                                                NativeCore.fsRename(entry.path, name).onFailure { treeError = it.message }
+                                                reloadTree()
+                                            }
+                                        })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.home_menu_delete)) }, onClick = { menu = false; treeDeleteTarget = entry })
+                                    }
                                 }
                             }
                         }
@@ -410,19 +445,46 @@ fun WorkspaceScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Top bar
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
+            Surface(color = cs.surfaceContainerLow, border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.4f))) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) { Icon(Icons.Rounded.Menu, contentDescription = stringResource(R.string.ws_files_drawer)) }
-                    Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f))
-                    IconButton(enabled = activeBuffer != null, onClick = { editorRef?.undo() }) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = stringResource(R.string.ws_undo)) }
-                    IconButton(enabled = activeBuffer != null, onClick = { editorRef?.redo() }) { Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = stringResource(R.string.ws_redo)) }
-                    IconButton(enabled = activeBuffer != null, onClick = { activeBuffer?.let { saveBuffer(it) } }) { Icon(Icons.Rounded.Save, contentDescription = stringResource(R.string.ws_save)) }
-                    IconButton(enabled = activeBuffer != null, onClick = { showFind = !showFind }) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.ws_find)) }
-                    IconButton(onClick = { moreMenuOpen = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.ws_more)) }
+                    IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = { scope.launch { drawerState.open() } }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Menu, contentDescription = stringResource(R.string.ws_files_drawer), modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        project.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(enabled = activeBuffer != null, onClick = { editorRef?.undo() }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = stringResource(R.string.ws_undo), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(enabled = activeBuffer != null, onClick = { editorRef?.redo() }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = stringResource(R.string.ws_redo), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(enabled = activeBuffer != null, onClick = { activeBuffer?.let { saveBuffer(it) } }, modifier = Modifier.size(38.dp)) {
+                        Icon(
+                            Icons.Rounded.Save,
+                            contentDescription = stringResource(R.string.ws_save),
+                            tint = if (activeBuffer?.dirty == true) cs.primary else cs.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(enabled = activeBuffer != null, onClick = { showFind = !showFind }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.ws_find), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = { moreMenuOpen = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.ws_more), modifier = Modifier.size(20.dp))
+                    }
                     DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.ws_editor_settings)) }, onClick = { moreMenuOpen = false; onOpenEditorSettings() })
                         DropdownMenuItem(text = { Text(stringResource(R.string.fm_title)) }, onClick = { moreMenuOpen = false; onOpenFileManager(project.path) })
@@ -431,28 +493,53 @@ fun WorkspaceScreen(
                 }
             }
 
-            // Tabs strip
+            // Tabs strip with active bottom accent underline
             if (tabs.isNotEmpty()) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                Surface(color = cs.surfaceContainer) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         tabs.forEach { buf ->
                             val isSel = buf.path == activePath
-                            val label = File(buf.path).name + if (buf.dirty) " •" else ""
-                            Box {
-                                FilterChip(
-                                    selected = isSel,
-                                    onClick = { activePath = buf.path; persistTabs() },
-                                    label = { Text(label, maxLines = 1) },
-                                    trailingIcon = {
-                                        IconButton(onClick = { tabMenuPath = buf.path }, modifier = Modifier.size(18.dp)) {
-                                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ws_close_tab), modifier = Modifier.size(14.dp))
+                            val name = File(buf.path).name
+                            Box(
+                                modifier = Modifier
+                                    .clickable { activePath = buf.path; persistTabs() }
+                                    .background(if (isSel) cs.background else Color.Transparent),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (buf.dirty) {
+                                            Box(Modifier.size(7.dp).clip(CircleShape).background(cs.primary))
                                         }
-                                    },
-                                )
+                                        Text(
+                                            name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSel) cs.onBackground else cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                        IconButton(onClick = { tabMenuPath = buf.path }, modifier = Modifier.size(20.dp)) {
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = stringResource(R.string.ws_close_tab),
+                                                modifier = Modifier.size(14.dp),
+                                                tint = cs.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(2.5.dp)
+                                            .background(if (isSel) cs.primary else Color.Transparent),
+                                    )
+                                }
                                 DropdownMenu(expanded = tabMenuPath == buf.path, onDismissRequest = { tabMenuPath = null }) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.ws_close_tab)) }, onClick = {
                                         tabMenuPath = null; tabs.remove(buf); if (activePath == buf.path) activePath = tabs.lastOrNull()?.path; persistTabs()
@@ -472,7 +559,7 @@ fun WorkspaceScreen(
 
             // Find / Replace bar
             if (showFind && activeBuffer != null) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Surface(color = cs.surfaceContainerHigh, border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.5f))) {
                     Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
@@ -487,6 +574,7 @@ fun WorkspaceScreen(
                                 },
                                 placeholder = { Text(stringResource(R.string.ws_find_hint)) },
                                 singleLine = true,
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = { editorRef?.searcher?.gotoPrevious() }) { Text(stringResource(R.string.ws_prev)) }
@@ -498,6 +586,7 @@ fun WorkspaceScreen(
                                 onValueChange = { replaceText = it },
                                 placeholder = { Text(stringResource(R.string.ws_replace_hint)) },
                                 singleLine = true,
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = { editorRef?.searcher?.replaceCurrentMatch(replaceText) }) { Text(stringResource(R.string.ws_replace_one)) }
@@ -511,10 +600,14 @@ fun WorkspaceScreen(
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     activeBuffer == null -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(stringResource(R.string.ws_no_file), style = MaterialTheme.typography.bodyMedium)
-                            Button(onClick = { scope.launch { drawerState.open() } }) { Text(stringResource(R.string.ws_files_drawer)) }
+                        ResponsiveColumn {
+                            EmptyStateCard(
+                                icon = Icons.Rounded.FolderOpen,
+                                title = stringResource(R.string.ws_no_file_title),
+                                body = stringResource(R.string.ws_open_files_hint),
+                                actionLabel = stringResource(R.string.ws_files_drawer),
+                                onAction = { scope.launch { drawerState.open() } },
+                            )
                         }
                     }
                     activeBuffer.isTooLarge -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
@@ -578,34 +671,58 @@ fun WorkspaceScreen(
 
             // Status bar + Symbol / Action bar
             if (activeBuffer != null && !activeBuffer.isImage && !activeBuffer.isBinary && !activeBuffer.isTooLarge) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Surface(color = cs.surfaceContainerLow, border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.4f))) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(activeBuffer.languageId.uppercase(), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
-                        Text(stringResource(R.string.ws_ln_col, cursorLine, cursorCol), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                        StatusChip(activeBuffer.languageId.uppercase(), StatusTone.Info)
+                        Text(
+                            stringResource(R.string.ws_ln_col, cursorLine, cursorCol),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = cs.onSurfaceVariant,
+                        )
                     }
                 }
-                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Column {
+                Surface(color = cs.surfaceContainer) {
+                    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             editorSettings.actionBarItems.forEach { act ->
-                                TextButton(onClick = { runEditorAction(act) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                                    Text(editorActionLabel(act), style = MaterialTheme.typography.labelMedium)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = cs.surfaceContainerHigh,
+                                    onClick = { runEditorAction(act) },
+                                ) {
+                                    Text(
+                                        editorActionLabel(act),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
                                 }
                             }
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             listOf("{", "}", "(", ")", "[", "]", ";", "\"", "'", "=", "<", ">", ".", "/", ":", "->").forEach { sym ->
-                                TextButton(onClick = { editorRef?.commitText(sym) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-                                    Text(sym, fontFamily = FontFamily.Monospace)
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = cs.surfaceContainerLow,
+                                    onClick = { editorRef?.commitText(sym) },
+                                ) {
+                                    Text(
+                                        sym,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
                                 }
                             }
                         }

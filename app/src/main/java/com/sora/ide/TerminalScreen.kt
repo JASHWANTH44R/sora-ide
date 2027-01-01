@@ -1,6 +1,7 @@
 package com.sora.ide
 
 import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -30,15 +32,15 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -51,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -95,32 +98,25 @@ fun TerminalScreen(
     }
 
     if (!linux.ready) {
-        Column(
+        Box(
             modifier = Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Rounded.Terminal,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                stringResource(R.string.terminal_not_ready_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.terminal_not_ready_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(20.dp))
-            Button(onClick = onOpenLinux) { Text(stringResource(R.string.terminal_go_linux)) }
-            TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+            ResponsiveColumn {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.Terminal,
+                        title = stringResource(R.string.terminal_not_ready_title),
+                        body = stringResource(R.string.terminal_not_ready_body),
+                        actionLabel = stringResource(R.string.terminal_go_linux),
+                        onAction = onOpenLinux,
+                    )
+                    TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+                }
+            }
         }
         return
     }
@@ -134,10 +130,10 @@ fun TerminalScreen(
                 Text(
                     stringResource(R.string.terminal_panel),
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                 )
-                Spacer(Modifier.height(8.dp))
-                TabRow(selectedTabIndex = panelTab) {
+                Spacer(Modifier.height(10.dp))
+                PrimaryTabRow(selectedTabIndex = panelTab) {
                     Tab(
                         selected = panelTab == 0,
                         onClick = { panelTab = 0 },
@@ -149,7 +145,7 @@ fun TerminalScreen(
                         text = { Text(stringResource(R.string.terminal_tab_commands)) },
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 Column(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -157,17 +153,17 @@ fun TerminalScreen(
                     if (panelTab == 0) {
                         Button(
                             onClick = { Terminals.add(context, settings.fastProot); showPanel = false },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.terminal_new_shell))
                         }
                         if (Terminals.sessions.isEmpty()) {
-                            Text(
-                                stringResource(R.string.terminal_no_shells),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            EmptyStateCard(
+                                icon = Icons.Rounded.Terminal,
+                                title = stringResource(R.string.terminal_no_shells),
+                                body = stringResource(R.string.terminal_tab_shells),
                             )
                         } else {
                             SegmentedCard {
@@ -176,12 +172,13 @@ fun TerminalScreen(
                                         title = stringResource(R.string.terminal_shell_name, shell.id),
                                         subtitle = if (shell.exited) stringResource(R.string.terminal_exited) else "/root",
                                         icon = Icons.Rounded.Terminal,
+                                        iconTint = if (shell.exited) MaterialTheme.colorScheme.outline else Color(0xFF16A34A),
                                         showDivider = idx < Terminals.sessions.lastIndex,
                                         onClick = { Terminals.current = shell; showPanel = false },
                                         trailing = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 if (shell == Terminals.current) {
-                                                    StatusChip(stringResource(R.string.status_ready), StatusTone.Success)
+                                                    StatusChip(stringResource(R.string.terminal_active_label), StatusTone.Success)
                                                 }
                                                 IconButton(onClick = { Terminals.close(context, shell) }) {
                                                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close))
@@ -206,31 +203,19 @@ fun TerminalScreen(
                                     items.forEachIndexed { idx, cmd ->
                                         Column(
                                             modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            Text(cmd.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                            Text(
-                                                cmd.description,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Surface(
-                                                shape = MaterialTheme.shapes.small,
-                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(cmd.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                                 Text(
-                                                    cmd.command,
-                                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                                    modifier = Modifier.padding(10.dp),
+                                                    cmd.description,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
+                                            ConsoleLogBox(text = cmd.command, emptyText = "")
                                             cmd.note?.let { note ->
-                                                Text(
-                                                    note,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
+                                                StatusChip(note, StatusTone.Info)
                                             }
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -257,9 +242,9 @@ fun TerminalScreen(
                                             }
                                         }
                                         if (idx < items.lastIndex) {
-                                            androidx.compose.material3.HorizontalDivider(
+                                            HorizontalDivider(
                                                 modifier = Modifier.padding(horizontal = 14.dp),
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                                             )
                                         }
                                     }
@@ -272,31 +257,51 @@ fun TerminalScreen(
         }
     }
 
+    val cs = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxSize()) {
         // Top session strip
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
+        Surface(color = cs.surfaceContainerLow, border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.4f))) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
+                Surface(shape = CircleShape, color = cs.surfaceContainer, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), modifier = Modifier.size(18.dp))
+                    }
                 }
                 Terminals.sessions.forEach { shell ->
-                    FilterChip(
-                        selected = shell == Terminals.current,
+                    val active = shell == Terminals.current
+                    Surface(
+                        shape = CircleShape,
+                        color = if (active) cs.primaryContainer else cs.surfaceContainer,
+                        border = BorderStroke(1.dp, if (active) cs.primary.copy(alpha = 0.6f) else cs.outlineVariant.copy(alpha = 0.4f)),
                         onClick = { Terminals.current = shell },
-                        label = {
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (shell.exited) cs.outline else Color(0xFF22C55E)),
+                            )
                             Text(
                                 stringResource(R.string.terminal_shell_name, shell.id),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) cs.onPrimaryContainer else cs.onSurface,
                                 maxLines = 1,
                             )
-                        },
-                    )
+                        }
+                    }
                 }
                 IconButton(onClick = { Terminals.add(context, settings.fastProot) }) {
                     Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.terminal_new_shell))
@@ -332,12 +337,13 @@ fun TerminalScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.terminal_no_shells), style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { Terminals.add(context, settings.fastProot) }) {
-                        Text(stringResource(R.string.terminal_new_shell))
-                    }
-                }
+                EmptyStateCard(
+                    icon = Icons.Rounded.Terminal,
+                    title = stringResource(R.string.terminal_no_shells),
+                    body = stringResource(R.string.terminal_tab_commands),
+                    actionLabel = stringResource(R.string.terminal_new_shell),
+                    onAction = { Terminals.add(context, settings.fastProot) },
+                )
             }
         } else {
             AndroidView(
@@ -375,26 +381,36 @@ fun TerminalScreen(
             )
         }
 
-        // Extra keys bar
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        // Extra keys bar with lit modifier toggles
+        Surface(color = cs.surfaceContainerHigh, border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.4f))) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FilterChip(
-                    selected = Terminals.ctrl,
-                    onClick = { Terminals.ctrl = !Terminals.ctrl },
-                    label = { Text("CTRL", fontFamily = FontFamily.Monospace) },
-                )
-                FilterChip(
-                    selected = Terminals.alt,
-                    onClick = { Terminals.alt = !Terminals.alt },
-                    label = { Text("ALT", fontFamily = FontFamily.Monospace) },
-                )
+                listOf("CTRL" to Terminals.ctrl, "ALT" to Terminals.alt).forEach { (label, active) ->
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = if (active) cs.primary else cs.surfaceContainerLow,
+                        contentColor = if (active) cs.onPrimary else cs.onSurface,
+                        border = BorderStroke(1.dp, if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+                        onClick = {
+                            if (label == "CTRL") Terminals.ctrl = !Terminals.ctrl
+                            else Terminals.alt = !Terminals.alt
+                        },
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        )
+                    }
+                }
                 listOf(
                     "ESC" to "\u001b",
                     "TAB" to "\t",
@@ -406,18 +422,25 @@ fun TerminalScreen(
                     "←" to "\u001b[D",
                     "→" to "\u001b[C",
                 ).forEach { (label, code) ->
-                    TextButton(
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.surfaceContainerLow,
                         onClick = { Terminals.send(code, appendEnter = false) },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     ) {
-                        Text(label, fontFamily = FontFamily.Monospace)
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        )
                     }
                 }
-                IconButton(onClick = { Terminals.pasteFromClipboard(context) }) {
-                    Icon(Icons.Rounded.ContentPaste, contentDescription = stringResource(R.string.terminal_paste))
+                IconButton(onClick = { Terminals.pasteFromClipboard(context) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.ContentPaste, contentDescription = stringResource(R.string.terminal_paste), modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = { Terminals.showKeyboard(context) }) {
-                    Icon(Icons.Rounded.Keyboard, contentDescription = stringResource(R.string.terminal_keyboard))
+                IconButton(onClick = { Terminals.showKeyboard(context) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Keyboard, contentDescription = stringResource(R.string.terminal_keyboard), modifier = Modifier.size(18.dp))
                 }
             }
         }
