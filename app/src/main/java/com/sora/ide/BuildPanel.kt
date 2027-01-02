@@ -95,6 +95,7 @@ fun BuildBottomPanel(
     onToggleExpanded: () -> Unit,
     onResizeBy: (Dp) -> Unit,
     onJumpToProblem: (BuildProblem) -> Unit,
+    onAskAi: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -231,8 +232,12 @@ fun BuildBottomPanel(
                         onClick = {
                             val prompt = NativeCore.buildAiPrompt(project.name)
                             if (prompt.isNotBlank()) {
-                                ShareUtils.copyText(context, "sora-ai-prompt", prompt)
-                                Toast.makeText(context, R.string.build_ai_copied, Toast.LENGTH_SHORT).show()
+                                if (onAskAi != null) {
+                                    onAskAi(prompt)
+                                } else {
+                                    ShareUtils.copyText(context, "sora-ai-prompt", prompt)
+                                    Toast.makeText(context, R.string.build_ai_copied, Toast.LENGTH_SHORT).show()
+                                }
                             }
                         },
                         modifier = Modifier.size(34.dp),

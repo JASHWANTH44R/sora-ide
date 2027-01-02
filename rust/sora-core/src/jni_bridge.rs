@@ -1260,3 +1260,509 @@ pub extern "system" fn Java_com_sora_ide_NativeCore_nativeStorageSyncRestorePend
         serde_json::to_string(&st).map_err(|e| e.to_string())
     })
 }
+
+// ---- Phase 9: AI Agent ----
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentProviders(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        serde_json::to_string(&crate::agent_store::provider_catalog()).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSettingsGet(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        serde_json::to_string(&eng.agent.store.load_settings()).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSettingsSave(
+    mut env: JNIEnv,
+    _class: JClass,
+    settings_json: JString,
+) -> jstring {
+    let raw = get_str(&mut env, &settings_json);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let parsed: crate::agent_store::AgentSettings =
+            serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        let saved = eng.agent.store.save_settings(parsed)?;
+        serde_json::to_string(&saved).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentPermissionRevoke(
+    mut env: JNIEnv,
+    _class: JClass,
+    perm_id: JString,
+) -> jstring {
+    let pid = get_str(&mut env, &perm_id);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let saved = eng.agent.store.revoke_permission(&pid)?;
+        serde_json::to_string(&saved).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentTestConnection(
+    mut env: JNIEnv,
+    _class: JClass,
+    settings_json: JString,
+    api_key: JString,
+) -> jstring {
+    let raw = get_str(&mut env, &settings_json);
+    let key = get_str(&mut env, &api_key);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let parsed: crate::agent_store::AgentSettings =
+            serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        let res = eng.agent.test_connection(&parsed.normalize(), &key);
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSessionsList(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_id: JString,
+    search: JString,
+) -> jstring {
+    let pid = get_str(&mut env, &project_id);
+    let q = get_str(&mut env, &search);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        serde_json::to_string(&eng.agent.store.list_sessions(&pid, &q)).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSessionCreate(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_id: JString,
+    project_path: JString,
+    mode: JString,
+) -> jstring {
+    let pid = get_str(&mut env, &project_id);
+    let pp = get_str(&mut env, &project_path);
+    let m = get_str(&mut env, &mode);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let s = eng.agent.store.create_session(&pid, &pp, &m)?;
+        serde_json::to_string(&s).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSessionLoad(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let s = eng.agent.store.load_session(&sid)?;
+        serde_json::to_string(&s).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSessionRename(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+    title: JString,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    let t = get_str(&mut env, &title);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let s = eng.agent.store.rename_session(&sid, &t)?;
+        serde_json::to_string(&s).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSessionTogglePin(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let s = eng.agent.store.toggle_pin_session(&sid)?;
+        serde_json::to_string(&s).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSessionDelete(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        eng.agent.store.delete_session(&sid)?;
+        Ok(r#"{"ok":true}"#.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSessionSetMode(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+    mode: JString,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    let m = get_str(&mut env, &mode);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let s = eng.agent.store.set_session_mode(&sid, &m)?;
+        serde_json::to_string(&s).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSessionCompact(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let s = eng.agent.store.compact_session(&sid)?;
+        serde_json::to_string(&s).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentMessageDelete(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+    message_id: JString,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    let mid = get_str(&mut env, &message_id);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let s = eng.agent.store.delete_message(&sid, &mid)?;
+        serde_json::to_string(&s).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentMessageEdit(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+    message_id: JString,
+    new_text: JString,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    let mid = get_str(&mut env, &message_id);
+    let nt = get_str(&mut env, &new_text);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let s = eng.agent.store.edit_message(&sid, &mid, &nt)?;
+        serde_json::to_string(&s).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSnapshot(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        serde_json::to_string(&eng.agent.snapshot()).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSend(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+    project_path: JString,
+    text: JString,
+    attachments_json: JString,
+    api_key: JString,
+    fast_proot: jboolean,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    let pp = get_str(&mut env, &project_path);
+    let tx = get_str(&mut env, &text);
+    let att_raw = get_str(&mut env, &attachments_json);
+    let key = get_str(&mut env, &api_key);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let atts: Vec<String> = serde_json::from_str(&att_raw).unwrap_or_default();
+        let snap = eng.agent.start_send(sid, pp, tx, atts, key, fast_proot == JNI_TRUE)?;
+        serde_json::to_string(&snap).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentStop(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    if let Ok(eng) = crate::current_engine() {
+        eng.agent.stop();
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentAnswerPermission(
+    mut env: JNIEnv,
+    _class: JClass,
+    decision: JString,
+) -> jstring {
+    let dec = get_str(&mut env, &decision);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let snap = eng.agent.answer_permission(&dec)?;
+        serde_json::to_string(&snap).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentRespondPlan(
+    mut env: JNIEnv,
+    _class: JClass,
+    session_id: JString,
+    project_path: JString,
+    approved: jboolean,
+    feedback: JString,
+    api_key: JString,
+    fast_proot: jboolean,
+) -> jstring {
+    let sid = get_str(&mut env, &session_id);
+    let pp = get_str(&mut env, &project_path);
+    let fb = get_str(&mut env, &feedback);
+    let key = get_str(&mut env, &api_key);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let snap = eng.agent.respond_plan(sid, pp, approved == JNI_TRUE, fb, key, fast_proot == JNI_TRUE)?;
+        serde_json::to_string(&snap).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentChangesList(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || {
+        serde_json::to_string(&crate::agent_store::load_change_ledger(&pp)).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentChangesAction(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    change_id: JString,
+    action: JString,
+    hunk_index: jint,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let cid = get_str(&mut env, &change_id);
+    let act = get_str(&mut env, &action);
+    guarded_json(&mut env, || {
+        let hi = if hunk_index >= 0 { Some(hunk_index as usize) } else { None };
+        let res = crate::agent_store::apply_change_action(&pp, &cid, &act, hi)?;
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentChangesActionAll(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    action: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let act = get_str(&mut env, &action);
+    guarded_json(&mut env, || {
+        let res = crate::agent_store::apply_all_changes_action(&pp, &act)?;
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentInstructionsGet(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        Ok(serde_json::json!({"ok": true, "text": eng.agent.store.get_instructions()}).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentInstructionsSet(
+    mut env: JNIEnv,
+    _class: JClass,
+    text: JString,
+) -> jstring {
+    let t = get_str(&mut env, &text);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        eng.agent.store.set_instructions(&t)?;
+        Ok(r#"{"ok":true}"#.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentMemoryList(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        serde_json::to_string(&eng.agent.store.list_memory()).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentMemorySave(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+    title: JString,
+    content: JString,
+) -> jstring {
+    let id_s = get_str(&mut env, &id);
+    let t = get_str(&mut env, &title);
+    let c = get_str(&mut env, &content);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let opt = if id_s.trim().is_empty() { None } else { Some(id_s.as_str()) };
+        let m = eng.agent.store.save_memory(opt, &t, &c)?;
+        serde_json::to_string(&m).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentMemoryDelete(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+) -> jstring {
+    let id_s = get_str(&mut env, &id);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        eng.agent.store.delete_memory(&id_s)?;
+        Ok(r#"{"ok":true}"#.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSkillsList(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let opt = if pp.trim().is_empty() { None } else { Some(pp.as_str()) };
+        serde_json::to_string(&eng.agent.store.list_skills(opt)).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSkillSave(
+    mut env: JNIEnv,
+    _class: JClass,
+    name: JString,
+    desc: JString,
+    content: JString,
+    project_path: JString,
+) -> jstring {
+    let n = get_str(&mut env, &name);
+    let d = get_str(&mut env, &desc);
+    let c = get_str(&mut env, &content);
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let opt = if pp.trim().is_empty() { None } else { Some(pp.as_str()) };
+        let sk = eng.agent.store.save_skill(&n, &d, &c, opt)?;
+        serde_json::to_string(&sk).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSkillDelete(
+    mut env: JNIEnv,
+    _class: JClass,
+    name: JString,
+    scope: JString,
+    project_path: JString,
+) -> jstring {
+    let n = get_str(&mut env, &name);
+    let sc = get_str(&mut env, &scope);
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let opt = if pp.trim().is_empty() { None } else { Some(pp.as_str()) };
+        eng.agent.store.delete_skill(&n, &sc, opt)?;
+        Ok(r#"{"ok":true}"#.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSkillPreviewZip(
+    mut env: JNIEnv,
+    _class: JClass,
+    zip_path: JString,
+) -> jstring {
+    let zp = get_str(&mut env, &zip_path);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        serde_json::to_string(&eng.agent.store.preview_skill_zip(&zp)).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAgentSkillInstallZip(
+    mut env: JNIEnv,
+    _class: JClass,
+    zip_path: JString,
+    project_path: JString,
+) -> jstring {
+    let zp = get_str(&mut env, &zip_path);
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let opt = if pp.trim().is_empty() { None } else { Some(pp.as_str()) };
+        let sk = eng.agent.store.install_skill_zip(&zp, opt)?;
+        serde_json::to_string(&sk).map_err(|e| e.to_string())
+    })
+}

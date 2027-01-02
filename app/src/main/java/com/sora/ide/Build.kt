@@ -180,11 +180,14 @@ class AppLogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action != ACTION_APP_LOG && action != ACTION_APP_CRASH) return
-        val pkg = intent.getStringExtra("package") ?: "user.app"
-        val level = intent.getStringExtra("level") ?: if (action == ACTION_APP_CRASH) "F" else "I"
-        val tag = intent.getStringExtra("tag") ?: if (action == ACTION_APP_CRASH) "Crash" else "App"
-        val message = intent.getStringExtra("message") ?: return
-        val stack = intent.getStringExtra("stack_trace").orEmpty()
+        val pkg = (intent.getStringExtra("package") ?: "user.app").take(120)
+        val rawLevel = (intent.getStringExtra("level") ?: if (action == ACTION_APP_CRASH) "F" else "I").uppercase().take(1)
+        val level = if (rawLevel in setOf("V", "D", "I", "W", "E", "F")) rawLevel else "I"
+        val tag = (intent.getStringExtra("tag") ?: if (action == ACTION_APP_CRASH) "Crash" else "App").take(64)
+        val rawMsg = intent.getStringExtra("message") ?: return
+        if (rawMsg.isBlank()) return
+        val message = NativeCore.redact(rawMsg.take(4_000))
+        val stack = NativeCore.redact(intent.getStringExtra("stack_trace").orEmpty().take(16_000))
         NativeCore.appLogPush(pkg, level, tag, message, stack)
         BuildController.refreshAppLogs()
     }

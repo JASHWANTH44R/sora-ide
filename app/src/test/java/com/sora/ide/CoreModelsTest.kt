@@ -361,5 +361,34 @@ class CoreModelsTest {
         assertEquals("dir", detail.conflict.phoneState)
         assertTrue(detail.diff.contains("+b"))
     }
+
+    @Test
+    fun parsesPhase9AgentPayloads() {
+        val providers = AgentParsers.parseProviders(
+            """[{"id":"anthropic","name":"Anthropic","protocol":"anthropic","default_base_url":"https://api.anthropic.com","requires_key":true,"models":[{"id":"claude-sonnet-4-20250514","label":"Claude Sonnet 4","context_window":200000,"supports_images":true,"supports_reasoning":true}]}]""",
+        )
+        assertEquals("anthropic", providers[0].id)
+        assertTrue(providers[0].models[0].supportsImages)
+
+        val settings = AgentParsers.parseSettings(
+            """{"provider_id":"openai","protocol":"openai","base_url":"https://api.openai.com/v1","model_id":"gpt-4.1","context_window":128000,"max_tokens":4096,"reasoning_level":"medium","auto_compact_pct":80,"input_price_per_m":2.5,"output_price_per_m":10.0,"run_commands_without_asking":false,"delete_without_asking":false,"saved_permissions":[{"id":"p1","action":"run_command","pattern":"gradle","created_at_ms":1}]}""",
+        )
+        assertEquals(false, settings.runCommandsWithoutAsking)
+        assertEquals(false, settings.deleteWithoutAsking)
+        assertEquals("p1", settings.savedPermissions[0].id)
+        assertEquals(settings.providerId, AgentParsers.parseSettings(settings.toJson()).providerId)
+
+        val changes = AgentParsers.parseChanges(
+            """[{"id":"c1","rel_path":"Main.kt","old_rel_path":null,"op":"edit","before_exists":true,"after_exists":true,"diff":"@@ -1,1 +1,1 @@\n-old\n+new","hunks":[{"index":0,"header":"@@ -1,1 +1,1 @@","old_start":1,"old_count":1,"new_start":1,"new_count":1,"lines":["-old","+new"],"status":"pending"}],"status":"pending","timestamp_ms":99}]""",
+        )
+        assertEquals(1, changes[0].hunks.size)
+        assertEquals("pending", changes[0].hunks[0].status)
+
+        val zipPrev = AgentParsers.parseSkillZipPreview(
+            """{"ok":true,"skill_name":"my-skill","files":["SKILL.md"],"skill_md_preview":"# Skill","warnings":["Review SKILL.md"],"error":null}""",
+        )
+        assertTrue(zipPrev.ok)
+        assertEquals("my-skill", zipPrev.skillName)
+    }
 }
 

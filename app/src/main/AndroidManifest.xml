@@ -46,6 +46,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync"/>
 
+        <service
+            android:name=".AgentService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"/>
+
         <receiver
             android:name=".AppLogReceiver"
             android:exported="true">

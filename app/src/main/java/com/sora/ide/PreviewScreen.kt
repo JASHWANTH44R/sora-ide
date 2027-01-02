@@ -279,6 +279,7 @@ fun PreviewScreen(
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
                             settings.domStorageEnabled = false
+                            settings.setSupportMultipleWindows(false)
                             webViewClient = object : WebViewClient() {
                                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                                     val scheme = request?.url?.scheme?.lowercase() ?: ""
@@ -294,6 +295,12 @@ fun PreviewScreen(
                         wv.settings.javaScriptEnabled = jsEnabled
                         wv.settings.blockNetworkLoads = !onlineEnabled
                         wv.loadDataWithBaseURL(null, preview.renderedHtml, "text/html", "utf-8", null)
+                    },
+                    onRelease = { wv ->
+                        wv.stopLoading()
+                        wv.loadUrl("about:blank")
+                        wv.clearHistory()
+                        wv.destroy()
                     },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
