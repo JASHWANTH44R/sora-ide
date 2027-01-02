@@ -365,7 +365,7 @@ fun StorageSyncScreen(
                     }
 
                     if (loadingDetail) {
-                        Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().padding(SoraTokens.ScreenPadding), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(Modifier.size(24.dp))
                         }
                     } else {
@@ -441,9 +441,9 @@ fun StorageSyncScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(
                 title = stringResource(R.string.sync_title),
                 subtitle = stringResource(R.string.sync_subtitle),
@@ -461,7 +461,7 @@ fun StorageSyncScreen(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.padding(SoraTokens.ScreenPadding), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         Text(stringResource(R.string.sync_loading), style = MaterialTheme.typography.bodyMedium)
                     }

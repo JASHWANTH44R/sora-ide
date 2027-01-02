@@ -34,7 +34,7 @@ class TerminalService : Service() {
         val pm = getSystemService(PowerManager::class.java)
         lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sora.ide:terminal").apply {
             setReferenceCounted(false)
-            acquire()
+            acquire(60 * 60 * 1000L)
         }
     }
 

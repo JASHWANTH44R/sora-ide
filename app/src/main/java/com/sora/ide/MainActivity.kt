@@ -171,6 +171,9 @@ private fun SoraApp(
                         onOpenTerminal = { push(Route.Terminal) },
                         onOpenSettings = { push(Route.Settings) },
                         onOpenDiagnostics = { push(Route.Diagnostics) },
+                        onOpenStorageSync = { push(Route.StorageSync) },
+                        onOpenAiSettings = { push(Route.AgentSettings) },
+                        onOpenSigning = { signingProjectId = null; push(Route.Signing) },
                     )
                     Route.Templates -> TemplatePickerScreen(
                         onPick = { tpl -> selectedTemplateId = tpl.id; push(Route.NewProject) },
@@ -276,6 +279,7 @@ private fun SoraApp(
                         onOpenFolder = { path -> fmInitialPath = path; push(Route.FileManager) },
                     )
                     Route.Settings -> SettingsScreen(
+                        coreVersion = initResult.coreVersion,
                         onBack = ::pop,
                         onOpenAppearance = { push(Route.Appearance) },
                         onOpenEditor = { push(Route.EditorSettings) },

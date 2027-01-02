@@ -109,7 +109,7 @@ fun DependenciesScreen(
 
     val updatesCount = deps.count { it.updateAvailable }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ResponsiveColumn {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SoraTopBar(

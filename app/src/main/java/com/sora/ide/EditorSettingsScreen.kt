@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -126,10 +127,10 @@ fun EditorSettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 SoraTopBar(
                     title = stringResource(R.string.ed_title),
                     subtitle = stringResource(R.string.settings_editor_desc),
@@ -156,7 +157,7 @@ fun EditorSettingsScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "${settings.fontFamily.uppercase()} • ${settings.fontSizeSp}sp • ${String.format("%.2f", settings.lineHeight)}×",
+                                "${settings.fontFamily.uppercase()} • ${settings.fontSizeSp}sp • ${String.format(java.util.Locale.US, "%.2f", settings.lineHeight)}×",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = previewPal.keyword,
                             )
@@ -331,11 +332,11 @@ fun EditorSettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Rounded.FormatLineSpacing, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Text(
-                                    stringResource(R.string.ed_line_height, String.format("%.2f", settings.lineHeight)),
+                                    stringResource(R.string.ed_line_height, String.format(java.util.Locale.US, "%.2f", settings.lineHeight)),
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                             }
-                            StatusChip("${String.format("%.2f", settings.lineHeight)}×", StatusTone.Neutral)
+                            StatusChip("${String.format(java.util.Locale.US, "%.2f", settings.lineHeight)}×", StatusTone.Neutral)
                         }
                         Slider(
                             value = settings.lineHeight,
@@ -491,7 +492,7 @@ fun EditorSettingsScreen(
                     }
                 }
 
-                OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight)) {
                     Text(stringResource(R.string.ed_reset))
                 }
                 Spacer(Modifier.height(8.dp))

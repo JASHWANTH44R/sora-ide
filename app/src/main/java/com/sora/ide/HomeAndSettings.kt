@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,7 +49,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -56,12 +56,16 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -80,6 +84,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,6 +98,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -114,7 +120,7 @@ private fun ActionTile(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.height(88.dp),
+        modifier = modifier.heightIn(min = 72.dp),
         shape = MaterialTheme.shapes.large,
         color = if (primary) Color.Transparent else cs.surfaceContainerLow,
         border = BorderStroke(1.dp, if (primary) tint.copy(alpha = 0.45f) else cs.outlineVariant.copy(alpha = 0.55f)),
@@ -122,19 +128,19 @@ private fun ActionTile(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .then(if (primary) Modifier.background(Brush.linearGradient(listOf(cs.primary, cs.tertiary))) else Modifier)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .padding(SoraTokens.CardPadding),
+            verticalArrangement = Arrangement.spacedBy(SoraTokens.RowGap),
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(SoraTokens.IconSize)
                     .clip(CircleShape)
                     .background(if (primary) Color.White.copy(alpha = 0.22f) else tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = if (primary) Color.White else tint, modifier = Modifier.size(19.dp))
+                Icon(icon, contentDescription = null, tint = if (primary) Color.White else tint, modifier = Modifier.size(SoraTokens.IconGlyph))
             }
             Text(
                 title,
@@ -142,6 +148,7 @@ private fun ActionTile(
                 fontWeight = FontWeight.SemiBold,
                 color = if (primary) Color.White else cs.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -161,12 +168,15 @@ fun HomeScreen(
     onOpenTerminal: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenStorageSync: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+    onOpenSigning: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val linux by Linux.state.collectAsStateWithLifecycle()
     val toolchain by Toolchain.state.collectAsStateWithLifecycle()
     val caps = initInfo.capabilities
-    var diagCount by remember { mutableStateOf(NativeCore.diagnosticsList("all").size) }
+    var diagCount by remember { mutableIntStateOf(NativeCore.diagnosticsList("all").size) }
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("all") }
     var sort by remember { mutableStateOf("recent") }
@@ -222,9 +232,9 @@ fun HomeScreen(
     }
 
     ResponsiveColumn(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             // Branded Header
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SoraBrandMark(size = 46.dp)
@@ -232,8 +242,18 @@ fun HomeScreen(
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                     Text(stringResource(R.string.tagline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(42.dp)) {
-                    IconButton(onClick = onOpenDiagnostics) { Icon(Icons.Rounded.BugReport, contentDescription = stringResource(R.string.diagnostics_title), modifier = Modifier.size(20.dp)) }
+                BadgedBox(
+                    badge = {
+                        if (diagCount > 0) {
+                            Badge(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError) {
+                                Text(if (diagCount > 99) "99+" else "$diagCount")
+                            }
+                        }
+                    },
+                ) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(42.dp)) {
+                        IconButton(onClick = onOpenDiagnostics) { Icon(Icons.Rounded.BugReport, contentDescription = stringResource(R.string.diagnostics_title), modifier = Modifier.size(20.dp)) }
+                    }
                 }
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(42.dp)) {
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings), modifier = Modifier.size(20.dp)) }
@@ -259,7 +279,10 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     StatusChip("${stringResource(R.string.badge_rust_core)} ${initInfo.coreVersion.ifEmpty { BuildConfig.VERSION_NAME }}", StatusTone.Info)
                     StatusChip(caps?.abi ?: Build.SUPPORTED_ABIS.firstOrNull().orEmpty(), StatusTone.Neutral)
                     val tcCount = toolchain.manifest.installed.size
@@ -307,6 +330,22 @@ fun HomeScreen(
                 ActionTile(stringResource(R.string.home_action_import), Icons.Rounded.UploadFile, Color(0xFF7C3AED), modifier = Modifier.weight(1f), onClick = onImportProject)
             }
 
+            // Quick-access M3 tool pill strip
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HomeToolPill(stringResource(R.string.home_quick_sync), Icons.Rounded.Sync, Color(0xFF0284C7), onOpenStorageSync)
+                HomeToolPill(stringResource(R.string.home_quick_ai), Icons.Rounded.AutoAwesome, Color(0xFF2563EB), onOpenAiSettings)
+                HomeToolPill(stringResource(R.string.home_quick_signing), Icons.Rounded.Key, Color(0xFF7C3AED), onOpenSigning)
+                HomeToolPill(
+                    label = if (diagCount > 0) "${stringResource(R.string.home_quick_diag)} ($diagCount)" else stringResource(R.string.home_quick_diag),
+                    icon = Icons.Rounded.BugReport,
+                    tint = if (diagCount > 0) Color(0xFFD97706) else Color(0xFF0F766E),
+                    onClick = onOpenDiagnostics,
+                )
+            }
+
             // Continue card
             projects.firstOrNull()?.takeIf { search.isBlank() && filter == "all" && sort == "recent" }?.let { recent ->
                 Surface(
@@ -316,7 +355,7 @@ fun HomeScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     onClick = { onOpenProject(recent) },
                 ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         LanguageBadge(recent.language)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(stringResource(R.string.home_continue).uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
@@ -536,7 +575,39 @@ private fun LanguageBadge(lang: String, compact: Boolean = false) {
 }
 
 @Composable
+private fun HomeToolPill(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 fun SettingsScreen(
+    coreVersion: String = BuildConfig.VERSION_NAME,
     onBack: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenEditor: () -> Unit,
@@ -551,9 +622,58 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onReplayOnboarding: () -> Unit,
 ) {
-    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    var diagCount by remember { mutableIntStateOf(NativeCore.diagnosticsList("all").size) }
+    LifecycleResumeEffect(Unit) {
+        diagCount = NativeCore.diagnosticsList("all").size
+        onPauseOrDispose {}
+    }
+
+    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(title = stringResource(R.string.settings), onBack = onBack)
+
+            HeroGradientCard(contentPadding = PaddingValues(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SoraBrandMark(size = 46.dp)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "${stringResource(R.string.app_name)} v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            stringResource(R.string.settings_hero_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    StatusChip("${stringResource(R.string.badge_rust_core)} ${coreVersion.ifEmpty { BuildConfig.VERSION_NAME }}", StatusTone.Info)
+                    if (diagCount > 0) {
+                        StatusChip(stringResource(R.string.home_diag_count_badge, diagCount), StatusTone.Warning)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onOpenAppearance,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.settings_hero_appearance_btn))
+                }
+            }
 
             SectionHeader(stringResource(R.string.settings_group_design))
             SegmentedCard {
@@ -561,19 +681,35 @@ fun SettingsScreen(
                 SegmentedRow(stringResource(R.string.settings_editor), stringResource(R.string.settings_editor_desc), Icons.Rounded.Edit, Color(0xFF2563EB), { Icon(Icons.Rounded.ChevronRight, null) }, showDivider = false, onClick = onOpenEditor)
             }
 
-            SectionHeader(stringResource(R.string.settings_group_env))
+            SectionHeader(stringResource(R.string.settings_group_build_storage))
             SegmentedCard {
                 SegmentedRow(stringResource(R.string.settings_linux), stringResource(R.string.settings_linux_desc), Icons.Rounded.Terminal, Color(0xFF0F766E), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenLinux)
                 SegmentedRow(stringResource(R.string.settings_toolchain), stringResource(R.string.settings_toolchain_desc), Icons.Rounded.Memory, Color(0xFFF59E0B), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenToolchain)
                 SegmentedRow(stringResource(R.string.settings_storage_sync), stringResource(R.string.settings_storage_sync_desc), Icons.Rounded.Sync, Color(0xFF0284C7), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenStorageSync)
+                SegmentedRow(stringResource(R.string.signing_title), stringResource(R.string.signing_subtitle), Icons.Rounded.Key, Color(0xFF7C3AED), { Icon(Icons.Rounded.ChevronRight, null) }, showDivider = false, onClick = onOpenSigning)
+            }
+
+            SectionHeader(stringResource(R.string.settings_group_ai))
+            SegmentedCard {
                 SegmentedRow(stringResource(R.string.agent_settings_title), stringResource(R.string.agent_settings_desc), Icons.Rounded.AutoAwesome, Color(0xFF2563EB), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenAiSettings)
-                SegmentedRow(stringResource(R.string.agent_library_title), stringResource(R.string.agent_library_desc), Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF0D9488), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenAiLibrary)
-                SegmentedRow(stringResource(R.string.signing_title), stringResource(R.string.signing_subtitle), Icons.Rounded.Key, Color(0xFF7C3AED), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenSigning)
-                SegmentedRow(stringResource(R.string.settings_diagnostics), stringResource(R.string.settings_diagnostics_desc), Icons.Rounded.BugReport, Color(0xFFEF4444), { Icon(Icons.Rounded.ChevronRight, null) }, showDivider = false, onClick = onOpenDiagnostics)
+                SegmentedRow(stringResource(R.string.agent_library_title), stringResource(R.string.agent_library_desc), Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF0D9488), { Icon(Icons.Rounded.ChevronRight, null) }, showDivider = false, onClick = onOpenAiLibrary)
             }
 
             SectionHeader(stringResource(R.string.settings_group_system))
             SegmentedCard {
+                SegmentedRow(
+                    title = stringResource(R.string.settings_diagnostics),
+                    subtitle = stringResource(R.string.settings_diagnostics_desc),
+                    icon = Icons.Rounded.BugReport,
+                    iconTint = Color(0xFFEF4444),
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (diagCount > 0) StatusChip("$diagCount", StatusTone.Warning)
+                            Icon(Icons.Rounded.ChevronRight, null)
+                        }
+                    },
+                    onClick = onOpenDiagnostics,
+                )
                 SegmentedRow(stringResource(R.string.settings_permissions), stringResource(R.string.settings_permissions_desc), Icons.Rounded.Security, Color(0xFF10B981), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenPermissions)
                 SegmentedRow(stringResource(R.string.settings_onboarding), stringResource(R.string.settings_onboarding_desc), Icons.Rounded.Refresh, Color(0xFF0284C7), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onReplayOnboarding)
                 SegmentedRow(stringResource(R.string.settings_about), stringResource(R.string.settings_about_desc), Icons.Rounded.Info, MaterialTheme.colorScheme.primary, { Icon(Icons.Rounded.ChevronRight, null) }, showDivider = false, onClick = onOpenAbout)
@@ -614,8 +750,8 @@ fun AppearanceScreen(settings: AppSettings, onUpdate: ((AppSettings) -> AppSetti
         else -> "#2563EB"
     }
 
-    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(title = stringResource(R.string.appearance_title), onBack = onBack)
 
             // Live mini sora.ide theme & corner mockup card
@@ -804,7 +940,7 @@ fun AppearanceScreen(settings: AppSettings, onUpdate: ((AppSettings) -> AppSetti
                     onReset()
                     Toast.makeText(context, R.string.appearance_reset_confirm, Toast.LENGTH_SHORT).show()
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
             ) { Text(stringResource(R.string.reset_appearance)) }
         }
     }
@@ -814,18 +950,54 @@ fun AppearanceScreen(settings: AppSettings, onUpdate: ((AppSettings) -> AppSetti
 fun DiagnosticsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var filter by remember { mutableStateOf("all") }
+    var allEvents by remember { mutableStateOf<List<DiagnosticEvent>>(emptyList()) }
     var events by remember { mutableStateOf<List<DiagnosticEvent>>(emptyList()) }
-    fun reload() { events = NativeCore.diagnosticsList(filter) }
+    fun reload() {
+        val loaded = NativeCore.diagnosticsList("all")
+        allEvents = loaded
+        events = if (filter == "all") loaded else loaded.filter { it.severity == filter }
+    }
     LaunchedEffect(filter) { reload() }
+    val warnCount = remember(allEvents) { allEvents.count { it.severity == "warn" } }
+    val errorCount = remember(allEvents) { allEvents.count { it.severity == "error" } }
     val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
-    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(title = stringResource(R.string.diagnostics_title), onBack = onBack, actions = {
                 IconButton(onClick = { ShareUtils.copyText(context, "sora-diagnostics", NativeCore.exportDiagnostics()) }) { Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy)) }
                 IconButton(onClick = { ShareUtils.shareLog(context, "sora-diagnostics.txt", NativeCore.exportDiagnostics()) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share)) }
                 IconButton(onClick = { NativeCore.clearDiagnostics(); reload() }) { Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.clear)) }
             })
             BannerCard(stringResource(R.string.badge_redacted), stringResource(R.string.diagnostics_redaction_note), StatusTone.Info, Icons.Rounded.Security)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricStatTile(
+                    label = stringResource(R.string.diag_kpi_total),
+                    value = "${allEvents.size}",
+                    icon = Icons.Rounded.BugReport,
+                    accent = MaterialTheme.colorScheme.primary,
+                    selected = filter == "all",
+                    onClick = { filter = "all" },
+                    modifier = Modifier.weight(1f),
+                )
+                MetricStatTile(
+                    label = stringResource(R.string.diag_kpi_warnings),
+                    value = "$warnCount",
+                    icon = Icons.Rounded.WarningAmber,
+                    accent = Color(0xFFD97706),
+                    selected = filter == "warn",
+                    onClick = { filter = "warn" },
+                    modifier = Modifier.weight(1f),
+                )
+                MetricStatTile(
+                    label = stringResource(R.string.diag_kpi_errors),
+                    value = "$errorCount",
+                    icon = Icons.Rounded.Close,
+                    accent = MaterialTheme.colorScheme.error,
+                    selected = filter == "error",
+                    onClick = { filter = "error" },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("all" to R.string.diagnostics_filter_all, "info" to R.string.diagnostics_filter_info, "warn" to R.string.diagnostics_filter_warn, "error" to R.string.diagnostics_filter_error).forEach { (id, res) ->
                     FilterChip(filter == id, { filter = id }, { Text(stringResource(res)) })
@@ -863,13 +1035,36 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AboutScreen(initInfo: InitResult, onBack: () -> Unit) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val caps = initInfo.capabilities
+    val coreVer = initInfo.coreVersion.ifEmpty { BuildConfig.VERSION_NAME }
+    val primaryAbi = caps?.abi?.ifBlank { null } ?: Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+    val abiFull = caps?.fullToolchainSupported ?: primaryAbi.contains("64")
+    val abiDetails = caps?.summary ?: Build.SUPPORTED_ABIS.joinToString(", ")
+    val deviceModel = remember {
+        val mfr = Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
+        if (Build.MODEL.startsWith(mfr, ignoreCase = true)) Build.MODEL else "$mfr ${Build.MODEL}"
+    }
     val githubUrl = stringResource(R.string.about_github_url)
     val youtubeUrl = stringResource(R.string.about_youtube_url)
     val linkError = stringResource(R.string.about_open_link_error)
+    val shareSubject = stringResource(R.string.about_share_subject)
+    val summaryText = remember(coreVer, primaryAbi, abiDetails, deviceModel) {
+        buildString {
+            appendLine("sora.ide v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("Package: ${BuildConfig.APPLICATION_ID}")
+            appendLine("Rust core: $coreVer (151 JNI)")
+            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("ABI: $abiDetails")
+            appendLine("Device: $deviceModel")
+            appendLine("GitHub: $githubUrl")
+            append("YouTube: $youtubeUrl")
+        }
+    }
 
     fun openExternalUrl(url: String) {
         runCatching {
@@ -882,57 +1077,327 @@ fun AboutScreen(initInfo: InitResult, onBack: () -> Unit) {
         }
     }
 
-    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(title = stringResource(R.string.about_title), onBack = onBack)
 
-            HeroGradientCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    SoraBrandMark(size = 56.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                        Text(stringResource(R.string.tagline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            StatusChip("v${BuildConfig.VERSION_NAME}", StatusTone.Info)
-                            StatusChip("${stringResource(R.string.badge_rust_core)} ${initInfo.coreVersion.ifEmpty { BuildConfig.VERSION_NAME }}", StatusTone.Success)
+            // Centered Expressive Hero Card
+            HeroGradientCard(contentPadding = PaddingValues(22.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SoraBrandMark(size = 72.dp)
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        stringResource(R.string.tagline),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        StatusChip("v${BuildConfig.VERSION_NAME}", StatusTone.Info)
+                        StatusChip("${stringResource(R.string.badge_rust_core)} $coreVer", StatusTone.Success)
+                        StatusChip(primaryAbi, if (abiFull) StatusTone.Neutral else StatusTone.Warning)
+                        StatusChip(stringResource(R.string.about_chip_api_range), StatusTone.Neutral)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Button(
+                            onClick = { ShareUtils.shareText(context, shareSubject, summaryText) },
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.about_share_btn), maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { ShareUtils.copyText(context, "sora-about", summaryText) },
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.about_copy_summary_btn), maxLines = 1)
                         }
                     }
                 }
             }
 
-            SegmentedCard {
-                SegmentedRow(stringResource(R.string.about_app_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                SegmentedRow(stringResource(R.string.about_core_version), initInfo.coreVersion.ifEmpty { BuildConfig.VERSION_NAME })
-                SegmentedRow(stringResource(R.string.about_android_version), "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                SegmentedRow(stringResource(R.string.about_abi), caps?.summary ?: Build.SUPPORTED_ABIS.joinToString(", "), showDivider = false)
+            // 2x2 Material 3 Metric Stat Grid
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricStatTile(
+                    label = stringResource(R.string.about_stat_version),
+                    value = "v${BuildConfig.VERSION_NAME}",
+                    sublabel = stringResource(R.string.about_stat_build, BuildConfig.VERSION_CODE),
+                    icon = Icons.Rounded.Info,
+                    accent = cs.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                MetricStatTile(
+                    label = stringResource(R.string.about_stat_android),
+                    value = Build.VERSION.RELEASE,
+                    sublabel = stringResource(R.string.about_stat_api, Build.VERSION.SDK_INT),
+                    icon = Icons.Rounded.PhoneAndroid,
+                    accent = Color(0xFF0F766E),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricStatTile(
+                    label = stringResource(R.string.about_stat_abi),
+                    value = primaryAbi,
+                    sublabel = stringResource(if (abiFull) R.string.about_stat_64bit else R.string.about_stat_32bit),
+                    icon = Icons.Rounded.Memory,
+                    accent = if (abiFull) Color(0xFF7C3AED) else Color(0xFFD97706),
+                    modifier = Modifier.weight(1f),
+                )
+                MetricStatTile(
+                    label = stringResource(R.string.about_stat_engine),
+                    value = stringResource(R.string.about_stat_jni, 151),
+                    sublabel = stringResource(R.string.about_stat_core_fmt, coreVer),
+                    icon = Icons.Rounded.Layers,
+                    accent = Color(0xFF0284C7),
+                    modifier = Modifier.weight(1f),
+                )
             }
 
-            SectionHeader(stringResource(R.string.about_developer_title))
+            // Platform Highlights
+            SectionHeader(stringResource(R.string.about_highlights_title))
             SegmentedCard {
                 SegmentedRow(
-                    title = stringResource(R.string.about_developer_name),
-                    subtitle = stringResource(R.string.about_developer_role),
-                    icon = Icons.Rounded.Person,
-                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = stringResource(R.string.about_hl_linux_title),
+                    subtitle = stringResource(R.string.about_hl_linux_desc),
+                    icon = Icons.Rounded.Terminal,
+                    iconTint = Color(0xFF0F766E),
                 )
                 SegmentedRow(
-                    title = stringResource(R.string.about_github_title),
-                    subtitle = stringResource(R.string.about_github_subtitle),
+                    title = stringResource(R.string.about_hl_editor_title),
+                    subtitle = stringResource(R.string.about_hl_editor_desc),
                     icon = Icons.Rounded.Code,
-                    iconTint = Color(0xFF475569),
-                    trailing = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    onClick = { openExternalUrl(githubUrl) },
+                    iconTint = Color(0xFF2563EB),
                 )
                 SegmentedRow(
-                    title = stringResource(R.string.about_youtube_title),
-                    subtitle = stringResource(R.string.about_youtube_subtitle),
-                    icon = Icons.Rounded.PlayArrow,
-                    iconTint = Color(0xFFDC2626),
-                    trailing = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    showDivider = false,
-                    onClick = { openExternalUrl(youtubeUrl) },
+                    title = stringResource(R.string.about_hl_ship_title),
+                    subtitle = stringResource(R.string.about_hl_ship_desc),
+                    icon = Icons.Rounded.Key,
+                    iconTint = Color(0xFF7C3AED),
                 )
+                SegmentedRow(
+                    title = stringResource(R.string.about_hl_ai_title),
+                    subtitle = stringResource(R.string.about_hl_ai_desc),
+                    icon = Icons.Rounded.AutoAwesome,
+                    iconTint = Color(0xFFD97706),
+                    showDivider = false,
+                )
+            }
+
+            // Developer Showcase Card
+            SectionHeader(stringResource(R.string.about_developer_title))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(cs.primary, cs.tertiary))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "AJ",
+                                color = cs.onPrimary,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                stringResource(R.string.about_developer_name),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                stringResource(R.string.about_developer_channel),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        StatusChip(stringResource(R.string.about_developer_badge), StatusTone.Info)
+                    }
+
+                    // GitHub link card
+                    AboutLinkCard(
+                        title = stringResource(R.string.about_github_title),
+                        subtitle = stringResource(R.string.about_github_subtitle),
+                        icon = Icons.Rounded.Code,
+                        accent = cs.primary,
+                        onOpen = { openExternalUrl(githubUrl) },
+                        onCopy = { ShareUtils.copyText(context, "github-url", githubUrl) },
+                    )
+
+                    // YouTube link card
+                    AboutLinkCard(
+                        title = stringResource(R.string.about_youtube_title),
+                        subtitle = stringResource(R.string.about_youtube_subtitle),
+                        icon = Icons.Rounded.PlayArrow,
+                        accent = Color(0xFFDC2626),
+                        onOpen = { openExternalUrl(youtubeUrl) },
+                        onCopy = { ShareUtils.copyText(context, "youtube-url", youtubeUrl) },
+                    )
+                }
+            }
+
+            // Tap-to-copy System Info
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SectionHeader(stringResource(R.string.about_system_title))
+                Text(
+                    stringResource(R.string.about_tap_to_copy),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            SegmentedCard {
+                SegmentedRow(
+                    title = stringResource(R.string.about_package_id),
+                    subtitle = BuildConfig.APPLICATION_ID,
+                    trailing = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariant) },
+                    onClick = { ShareUtils.copyText(context, "package-id", BuildConfig.APPLICATION_ID) },
+                )
+                SegmentedRow(
+                    title = stringResource(R.string.about_version_code),
+                    subtitle = "${BuildConfig.VERSION_CODE} (${BuildConfig.VERSION_NAME})",
+                    trailing = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariant) },
+                    onClick = { ShareUtils.copyText(context, "version-code", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") },
+                )
+                SegmentedRow(
+                    title = stringResource(R.string.about_core_version),
+                    subtitle = coreVer,
+                    trailing = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariant) },
+                    onClick = { ShareUtils.copyText(context, "core-version", coreVer) },
+                )
+                SegmentedRow(
+                    title = stringResource(R.string.about_abi),
+                    subtitle = abiDetails,
+                    trailing = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariant) },
+                    onClick = { ShareUtils.copyText(context, "device-abi", abiDetails) },
+                )
+                SegmentedRow(
+                    title = stringResource(R.string.about_device_model),
+                    subtitle = deviceModel,
+                    trailing = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariant) },
+                    showDivider = false,
+                    onClick = { ShareUtils.copyText(context, "device-model", deviceModel) },
+                )
+            }
+
+            Text(
+                stringResource(R.string.about_footer),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutLinkCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    onOpen: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
+        onClick = onOpen,
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ExpressiveIconBadge(icon = icon, tint = accent, size = 40.dp)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onCopy) {
+                Icon(
+                    Icons.Rounded.ContentCopy,
+                    contentDescription = stringResource(R.string.about_copy_link_desc),
+                    modifier = Modifier.size(18.dp),
+                    tint = cs.onSurfaceVariant,
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.14f),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.about_open_btn),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
         }
     }
 }
+

@@ -356,7 +356,7 @@ object ApkActions {
             Toast.makeText(context, R.string.build_artifact_missing, Toast.LENGTH_LONG).show()
             return
         }
-        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+        if (!context.packageManager.canRequestPackageInstalls()) {
             runCatching {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,

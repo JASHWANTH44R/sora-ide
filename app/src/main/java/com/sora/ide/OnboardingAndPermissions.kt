@@ -214,7 +214,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = SoraTokens.ScreenPadding, vertical = SoraTokens.CardPadding),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             // Top bar with brand emblem + Skip pill
@@ -268,7 +268,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                                         ),
                                     ),
                                 )
-                                .padding(20.dp),
+                                .padding(SoraTokens.ScreenPadding),
                         ) {
                             // Subtle decorative glow orb
                             Box(
@@ -368,7 +368,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             }
 
             // Bottom-docked controls (dots + Back/Next)
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
@@ -504,7 +504,7 @@ fun PermissionsScreen(
     val allowedCount = state.count { it }
 
     ResponsiveColumn(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(SoraTokens.ScreenPadding), verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(
                 title = stringResource(R.string.perms),
                 subtitle = stringResource(R.string.perms_subtitle),
@@ -513,7 +513,7 @@ fun PermissionsScreen(
 
             Column(
                 modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap),
             ) {
                 HeroGradientCard {
                     Row(
@@ -570,7 +570,7 @@ fun PermissionsScreen(
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Box(
                                 modifier = Modifier

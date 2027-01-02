@@ -27,6 +27,41 @@ android {
         }
     }
 
+    val ksPath = System.getenv("ANDROID_KEYSTORE_PATH").orEmpty()
+    val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD").orEmpty()
+    val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS").orEmpty()
+    val keyPass = System.getenv("ANDROID_KEY_PASSWORD").orEmpty()
+    val hasReleaseSigning = ksPath.isNotBlank() &&
+        ksPass.isNotBlank() &&
+        keyAliasEnv.isNotBlank() &&
+        keyPass.isNotBlank() &&
+        file(ksPath).isFile
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                keyAlias = keyAliasEnv
+                keyPassword = keyPass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
