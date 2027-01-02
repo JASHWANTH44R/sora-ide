@@ -1045,6 +1045,11 @@ pub fn record_agent_change(
         timestamp_ms: now_ms(),
     };
     list.push(entry.clone());
+    const MAX_CHANGE_ENTRIES: usize = 100;
+    if list.len() > MAX_CHANGE_ENTRIES {
+        let drop = list.len() - MAX_CHANGE_ENTRIES;
+        list.drain(0..drop);
+    }
     save_change_ledger(project_path, &list)?;
     Ok(entry)
 }

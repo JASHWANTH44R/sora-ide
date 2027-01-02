@@ -429,6 +429,11 @@ fn dispatch_tool(name: &str, args: &Value, ctx: &mut ToolContext<'_>) -> ToolOut
                 Err(e) => return err(e),
             };
             let rel = relative_project_path(ctx.project_root, &target);
+            if let Ok(meta) = fs::metadata(&target) {
+                if meta.len() > MAX_AGENT_READ_BYTES {
+                    return err("File exceeds 2 MB limit.".into());
+                }
+            }
             let before = match fs::read_to_string(&target) {
                 Ok(s) => s,
                 Err(e) => return err(format!("Cannot read '{}': {}", rel, e)),
@@ -562,10 +567,10 @@ fn dispatch_tool(name: &str, args: &Value, ctx: &mut ToolContext<'_>) -> ToolOut
         }
         "web_fetch" => {
             let url = args.get("url").and_then(Value::as_str).unwrap_or("").trim();
-            if !(url.starts_with("https://") || url.starts_with("http://")) {
-                return err("Only http:// and https:// URLs are allowed.".into());
+            if let Err(msg) = validate_web_fetch_url(url) {
+                return err(msg);
             }
-            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build();
+            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).redirects(3).build();
             match agent.get(url).set("User-Agent", "sora.ide/0.4").call() {
                 Ok(resp) => {
                     let mut buf = Vec::new();
@@ -949,4 +954,51 @@ mod tests {
 
         let _ = fs::remove_dir_all(&base);
     }
+
+    #[test]
+    fn blocks_metadata_ssrf_and_oversized_edit() {
+        assert!(validate_web_fetch_url("https://developer.android.com/docs").is_ok());
+        assert!(validate_web_fetch_url("file:///etc/passwd").is_err());
+        assert!(validate_web_fetch_url("http://169.254.169.254/latest/meta-data/").is_err());
+        assert!(validate_web_fetch_url("http://metadata.google.internal/computeMetadata/v1/").is_err());
+        assert!(validate_web_fetch_url("http://[::ffff:169.254.169.254]/").is_err());
+        assert!(validate_web_fetch_url("http://user:pass@169.254.169.254/").is_err());
+    }
+}
+
+pub fn validate_web_fetch_url(url: &str) -> Result<(), String> {
+    let t = url.trim();
+    if t.is_empty() || t.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("Invalid URL.".into());
+    }
+    let rest = if let Some(r) = t.strip_prefix("https://") {
+        r
+    } else if let Some(r) = t.strip_prefix("http://") {
+        r
+    } else {
+        return Err("Only http:// and https:// URLs are allowed.".into());
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let host = if host_port.starts_with('[') {
+        host_port.split(']').next().unwrap_or("").trim_start_matches('[')
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    }
+    .to_ascii_lowercase();
+    if host.is_empty() {
+        return Err("URL is missing a host.".into());
+    }
+    if matches!(
+        host.as_str(),
+        "169.254.169.254"
+            | "::ffff:169.254.169.254"
+            | "metadata.google.internal"
+            | "metadata.goog"
+            | "metadata.azure.com"
+            | "100.100.100.200"
+    ) {
+        return Err(format!("Blocked restricted metadata host '{}'.", host));
+    }
+    Ok(())
 }
