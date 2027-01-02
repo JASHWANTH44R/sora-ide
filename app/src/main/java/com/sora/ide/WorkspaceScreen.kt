@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -124,6 +125,7 @@ fun WorkspaceScreen(
     onOpenSigning: () -> Unit = {},
     onOpenPreview: (filePath: String, content: String) -> Unit = { _, _ -> },
     onOpenDependencies: () -> Unit = {},
+    onOpenAgent: (String?) -> Unit = {},
     externalJumpLine: Int? = null,
     onConsumeExternalJump: () -> Unit = {},
 ) {
@@ -686,6 +688,9 @@ fun WorkspaceScreen(
                     IconButton(enabled = activeBuffer != null, onClick = { showFind = !showFind }, modifier = Modifier.size(38.dp)) {
                         Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.ws_find), modifier = Modifier.size(20.dp))
                     }
+                    IconButton(onClick = { onOpenAgent(null) }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.ws_ai), tint = cs.primary, modifier = Modifier.size(20.dp))
+                    }
                     IconButton(onClick = { moreMenuOpen = true }, modifier = Modifier.size(38.dp)) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.ws_more), modifier = Modifier.size(20.dp))
                     }
@@ -1096,6 +1101,7 @@ fun WorkspaceScreen(
                         }
                     }
                 },
+                onAskAi = { prompt -> onOpenAgent(prompt) },
             )
         }
     }

@@ -98,4 +98,13 @@ object SecretStore {
     fun getGithubToken(context: Context): String = getSecret(context, KEY_GITHUB_PAT)
     fun hasGithubToken(context: Context): Boolean = hasSecret(context, KEY_GITHUB_PAT)
     fun clearGithubToken(context: Context) = removeSecret(context, KEY_GITHUB_PAT)
+
+    fun setAiApiKey(context: Context, providerId: String, key: String) =
+        putSecret(context, "ai_key_${providerId.trim().lowercase()}", key.trim())
+    fun getAiApiKey(context: Context, providerId: String): String =
+        getSecret(context, "ai_key_${providerId.trim().lowercase()}")
+    fun hasAiApiKey(context: Context, providerId: String): Boolean =
+        hasSecret(context, "ai_key_${providerId.trim().lowercase()}")
+    fun clearAiApiKey(context: Context, providerId: String) =
+        removeSecret(context, "ai_key_${providerId.trim().lowercase()}")
 }

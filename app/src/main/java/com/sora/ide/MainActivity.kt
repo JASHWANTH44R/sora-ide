@@ -73,7 +73,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 private enum class Route {
     Home, Templates, NewProject, Clone, ImportProject, FileManager, ImportFolderPicker, Workspace,
-    Setup, Linux, Terminal, Signing, Preview, Dependencies, StorageSync, Settings, Appearance, EditorSettings, Toolchain, Diagnostics, About, PermissionsReview,
+    Setup, Linux, Terminal, Signing, Preview, Dependencies, StorageSync, AgentChat, AgentSettings, AgentLibrary, AgentReview, AgentVisualViewer, Settings, Appearance, EditorSettings, Toolchain, Diagnostics, About, PermissionsReview,
 }
 
 class MainActivity : ComponentActivity() {
@@ -116,6 +116,8 @@ private fun SoraApp(
     var signingProjectId by rememberSaveable { mutableStateOf<String?>(null) }
     var previewFilePath by rememberSaveable { mutableStateOf<String?>(null) }
     var previewContent by rememberSaveable { mutableStateOf("") }
+    var agentInitialPrompt by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeVisual by androidx.compose.runtime.remember { mutableStateOf<AgentVisual?>(null) }
     var externalJumpLine by rememberSaveable { mutableStateOf<Int?>(null) }
     var fmInitialPath by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -219,6 +221,10 @@ private fun SoraApp(
                                     push(Route.Preview)
                                 },
                                 onOpenDependencies = { push(Route.Dependencies) },
+                                onOpenAgent = { prompt ->
+                                    agentInitialPrompt = prompt
+                                    push(Route.AgentChat)
+                                },
                                 externalJumpLine = externalJumpLine,
                                 onConsumeExternalJump = { externalJumpLine = null },
                             )
@@ -233,6 +239,33 @@ private fun SoraApp(
                     Route.Dependencies -> {
                         val proj = activeProjectId?.let { id -> NativeCore.projectsList().find { it.id == id } }
                         if (proj == null) pop() else DependenciesScreen(project = proj, onBack = ::pop)
+                    }
+                    Route.AgentChat -> {
+                        val proj = activeProjectId?.let { id -> NativeCore.projectsList().find { it.id == id } }
+                        if (proj == null) pop() else AgentChatScreen(
+                            project = proj,
+                            appSettings = settings,
+                            initialPrompt = agentInitialPrompt,
+                            onConsumeInitialPrompt = { agentInitialPrompt = null },
+                            onOpenSettings = { push(Route.AgentSettings) },
+                            onOpenLibrary = { push(Route.AgentLibrary) },
+                            onOpenReview = { push(Route.AgentReview) },
+                            onOpenVisual = { vis -> activeVisual = vis; push(Route.AgentVisualViewer) },
+                            onBack = ::pop,
+                        )
+                    }
+                    Route.AgentSettings -> AgentSettingsScreen(onBack = ::pop)
+                    Route.AgentLibrary -> {
+                        val projPath = activeProjectId?.let { id -> NativeCore.projectsList().find { it.id == id }?.path }.orEmpty()
+                        AgentLibraryScreen(projectPath = projPath, onBack = ::pop)
+                    }
+                    Route.AgentReview -> {
+                        val proj = activeProjectId?.let { id -> NativeCore.projectsList().find { it.id == id } }
+                        if (proj == null) pop() else AgentReviewScreen(projectPath = proj.path, onBack = ::pop)
+                    }
+                    Route.AgentVisualViewer -> {
+                        val vis = activeVisual
+                        if (vis == null) pop() else AgentVisualViewerScreen(visual = vis, onBack = ::pop)
                     }
                     Route.Setup -> SetupScreen(settings = settings, capabilities = initResult.capabilities, onBack = ::pop, onOpenLinux = { push(Route.Linux) })
                     Route.Linux -> LinuxScreen(settings = settings, capabilities = initResult.capabilities, onUpdateSettings = vm::updateSettings, onBack = ::pop, onOpenTerminal = { push(Route.Terminal) })
@@ -250,6 +283,8 @@ private fun SoraApp(
                         onOpenToolchain = { push(Route.Toolchain) },
                         onOpenSigning = { signingProjectId = null; push(Route.Signing) },
                         onOpenStorageSync = { push(Route.StorageSync) },
+                        onOpenAiSettings = { push(Route.AgentSettings) },
+                        onOpenAiLibrary = { push(Route.AgentLibrary) },
                         onOpenDiagnostics = { push(Route.Diagnostics) },
                         onOpenPermissions = { push(Route.PermissionsReview) },
                         onOpenAbout = { push(Route.About) },

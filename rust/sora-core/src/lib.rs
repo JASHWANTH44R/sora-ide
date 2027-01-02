@@ -1,3 +1,7 @@
+pub mod agent_runtime;
+pub mod agent_safety;
+pub mod agent_store;
+pub mod agent_tools;
 pub mod arch;
 pub mod build;
 pub mod config;
@@ -21,6 +25,7 @@ pub mod toolchain;
 #[cfg(target_os = "android")]
 mod jni_bridge;
 
+use agent_runtime::AgentRuntime;
 use arch::ArchCapabilities;
 use build::BuildEngine;
 use config::{AppConfig, EditorConfig};
@@ -71,6 +76,7 @@ pub struct SoraEngine {
     pub git: Arc<GitEngine>,
     pub lsp: Arc<LspManager>,
     pub sync: Arc<StorageSyncEngine>,
+    pub agent: Arc<AgentRuntime>,
 }
 
 static ENGINE: OnceLock<RwLock<Option<Arc<SoraEngine>>>> = OnceLock::new();
@@ -125,8 +131,15 @@ pub fn init_engine(
     let git = Arc::new(GitEngine::new(linux.clone()));
     let lsp = Arc::new(LspManager::new(linux.clone()));
     let sync = Arc::new(StorageSyncEngine::new(
-        files_dir,
+        files_dir.clone(),
         projects.clone(),
+        diagnostics.clone(),
+    ));
+    let agent = Arc::new(AgentRuntime::new(
+        files_dir,
+        linux.clone(),
+        build.clone(),
+        git.clone(),
         diagnostics.clone(),
     ));
     let linux_ready = linux.is_ready();
@@ -162,6 +175,7 @@ pub fn init_engine(
         git,
         lsp,
         sync,
+        agent,
     });
     let mut slot = engine_slot().write().unwrap_or_else(|e| e.into_inner());
     *slot = Some(engine);

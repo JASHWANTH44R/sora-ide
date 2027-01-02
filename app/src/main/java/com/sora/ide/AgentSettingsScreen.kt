@@ -1,0 +1,408 @@
+package com.sora.ide
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AgentSettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val providers = remember { NativeCore.agentProviders() }
+
+    var settings by remember { mutableStateOf(AgentSettings()) }
+    var apiKeyDraft by remember { mutableStateOf("") }
+    var hasStoredKey by remember { mutableStateOf(false) }
+    var modelSearch by remember { mutableStateOf("") }
+    var discoveredModels by remember { mutableStateOf<List<AgentModelSpec>>(emptyList()) }
+    var ctxText by remember { mutableStateOf("200000") }
+    var maxTokText by remember { mutableStateOf("8192") }
+    var priceInText by remember { mutableStateOf("") }
+    var priceOutText by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<ConnectionTestResult?>(null) }
+
+    fun loadForProvider(pId: String) {
+        hasStoredKey = SecretStore.hasAiApiKey(context, pId)
+        apiKeyDraft = ""
+    }
+
+    LaunchedEffect(Unit) {
+        val loaded = withContext(Dispatchers.IO) { NativeCore.agentSettingsGet() }
+        settings = loaded
+        ctxText = loaded.contextWindow.toString()
+        maxTokText = loaded.maxTokens.toString()
+        priceInText = loaded.inputPricePerM?.toString().orEmpty()
+        priceOutText = loaded.outputPricePerM?.toString().orEmpty()
+        loadForProvider(loaded.providerId)
+    }
+
+    fun persist(next: AgentSettings) {
+        val merged = next.copy(
+            contextWindow = ctxText.toIntOrNull() ?: next.contextWindow,
+            maxTokens = maxTokText.toIntOrNull() ?: next.maxTokens,
+            inputPricePerM = priceInText.toDoubleOrNull(),
+            outputPricePerM = priceOutText.toDoubleOrNull(),
+        )
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { NativeCore.agentSettingsSave(merged) }
+            res.onSuccess {
+                settings = it
+                if (apiKeyDraft.isNotBlank()) {
+                    SecretStore.setAiApiKey(context, it.providerId, apiKeyDraft)
+                    loadForProvider(it.providerId)
+                }
+                Toast.makeText(context, context.getString(R.string.agent_saved_toast), Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val activeProvider = providers.find { it.id == settings.providerId }
+    val modelList = remember(activeProvider, discoveredModels, modelSearch) {
+        val base = (discoveredModels + activeProvider?.models.orEmpty()).distinctBy { it.id }
+        val q = modelSearch.trim().lowercase()
+        if (q.isEmpty()) base else base.filter { it.id.lowercase().contains(q) || it.label.lowercase().contains(q) }
+    }
+
+    ResponsiveColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SoraTopBar(
+                title = stringResource(R.string.agent_settings_title),
+                subtitle = stringResource(R.string.agent_settings_desc),
+                onBack = onBack,
+                actions = {
+                    Button(onClick = { persist(settings) }) {
+                        Text(stringResource(R.string.ws_save))
+                    }
+                },
+            )
+
+            SectionHeader(stringResource(R.string.agent_provider))
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        providers.forEach { p ->
+                            FilterChip(
+                                selected = settings.providerId == p.id,
+                                onClick = {
+                                    discoveredModels = emptyList()
+                                    testResult = null
+                                    val firstModel = p.models.firstOrNull()
+                                    settings = settings.copy(
+                                        providerId = p.id,
+                                        protocol = p.protocol,
+                                        baseUrl = p.defaultBaseUrl,
+                                        modelId = firstModel?.id ?: settings.modelId,
+                                        contextWindow = firstModel?.contextWindow ?: settings.contextWindow,
+                                    )
+                                    ctxText = settings.contextWindow.toString()
+                                    loadForProvider(p.id)
+                                },
+                                label = { Text(p.name) },
+                            )
+                        }
+                    }
+
+                    Text(stringResource(R.string.agent_protocol), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ConnectedChoiceGroup(
+                        options = listOf("openai" to "OpenAI-style", "anthropic" to "Anthropic-style"),
+                        selected = settings.protocol,
+                        onSelect = { settings = settings.copy(protocol = it) },
+                    )
+
+                    OutlinedTextField(
+                        value = settings.baseUrl,
+                        onValueChange = { settings = settings.copy(baseUrl = it) },
+                        label = { Text(stringResource(R.string.agent_server_url)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        label = { Text(stringResource(R.string.agent_api_key)) },
+                        placeholder = {
+                            Text(if (hasStoredKey) stringResource(R.string.agent_api_key_saved) else "sk-…")
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.Key, null, Modifier.size(18.dp)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (hasStoredKey) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            StatusChip(stringResource(R.string.agent_api_key_saved), StatusTone.Success)
+                            TextButton(onClick = {
+                                SecretStore.clearAiApiKey(context, settings.providerId)
+                                hasStoredKey = false
+                            }) {
+                                Text(stringResource(R.string.agent_api_key_clear), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        enabled = !testing,
+                        onClick = {
+                            testing = true
+                            testResult = null
+                            val activeKey = apiKeyDraft.ifBlank { SecretStore.getAiApiKey(context, settings.providerId) }
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { NativeCore.agentTestConnection(settings, activeKey) }
+                                testing = false
+                                testResult = res
+                                if (res.models.isNotEmpty()) discoveredModels = res.models
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (testing) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        } else {
+                            Icon(Icons.Rounded.NetworkCheck, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(stringResource(R.string.agent_test_conn))
+                    }
+
+                    testResult?.let { tr ->
+                        BannerCard(
+                            title = if (tr.ok) "Connected (${tr.latencyMs} ms)" else stringResource(R.string.status_error),
+                            body = tr.message,
+                            tone = if (tr.ok) StatusTone.Success else StatusTone.Error,
+                            icon = if (tr.ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                        )
+                    }
+                }
+            }
+
+            SectionHeader(stringResource(R.string.agent_model))
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = settings.modelId,
+                        onValueChange = { settings = settings.copy(modelId = it) },
+                        label = { Text(stringResource(R.string.agent_model)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = modelSearch,
+                        onValueChange = { modelSearch = it },
+                        label = { Text(stringResource(R.string.agent_model_search)) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    modelList.take(12).forEach { m ->
+                        val selected = m.id == settings.modelId
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = {
+                                settings = settings.copy(modelId = m.id, contextWindow = m.contextWindow)
+                                ctxText = m.contextWindow.toString()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(m.label, style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(m.id, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    StatusChip("${m.contextWindow / 1000}k", StatusTone.Neutral)
+                                    if (m.supportsImages) StatusChip("IMG", StatusTone.Info)
+                                    if (m.supportsReasoning) StatusChip("R", StatusTone.Warning)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SectionHeader(stringResource(R.string.agent_reasoning_level))
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ConnectedChoiceGroup(
+                        options = listOf("auto" to "Auto", "low" to "Low", "medium" to "Med", "high" to "High"),
+                        selected = settings.reasoningLevel,
+                        onSelect = { settings = settings.copy(reasoningLevel = it) },
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = ctxText,
+                            onValueChange = { ctxText = it.filter(Char::isDigit) },
+                            label = { Text(stringResource(R.string.agent_context_window)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = maxTokText,
+                            onValueChange = { maxTokText = it.filter(Char::isDigit) },
+                            label = { Text(stringResource(R.string.agent_max_tokens)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Text(stringResource(R.string.agent_auto_compact, settings.autoCompactPct), style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = settings.autoCompactPct.toFloat(),
+                        onValueChange = { settings = settings.copy(autoCompactPct = it.toInt()) },
+                        valueRange = 50f..95f,
+                        steps = 8,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = priceInText,
+                            onValueChange = { priceInText = it },
+                            label = { Text(stringResource(R.string.agent_price_in)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = priceOutText,
+                            onValueChange = { priceOutText = it },
+                            label = { Text(stringResource(R.string.agent_price_out)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            SectionHeader(stringResource(R.string.agent_saved_perms, settings.savedPermissions.size))
+            SegmentedCard {
+                SegmentedRow(
+                    title = stringResource(R.string.agent_no_ask_cmd),
+                    subtitle = "Default: off",
+                    icon = Icons.Rounded.Security,
+                    iconTint = Color(0xFFD97706),
+                    trailing = {
+                        Switch(checked = settings.runCommandsWithoutAsking, onCheckedChange = { settings = settings.copy(runCommandsWithoutAsking = it) })
+                    },
+                )
+                SegmentedRow(
+                    title = stringResource(R.string.agent_no_ask_del),
+                    subtitle = "Default: off",
+                    icon = Icons.Rounded.Warning,
+                    iconTint = MaterialTheme.colorScheme.error,
+                    showDivider = false,
+                    trailing = {
+                        Switch(checked = settings.deleteWithoutAsking, onCheckedChange = { settings = settings.copy(deleteWithoutAsking = it) })
+                    },
+                )
+            }
+
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (settings.savedPermissions.isEmpty()) {
+                        Text(stringResource(R.string.agent_no_perms), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        settings.savedPermissions.forEachIndexed { idx, perm ->
+                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(perm.action, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(perm.pattern, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) { NativeCore.agentPermissionRevoke(perm.id) }
+                                        res.onSuccess { settings = it }
+                                    }
+                                }) {
+                                    Icon(Icons.Rounded.Delete, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.agent_revoke), color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { persist(settings) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.ws_save))
+            }
+        }
+    }
+}

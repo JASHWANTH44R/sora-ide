@@ -54,6 +54,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terminal
@@ -542,6 +544,8 @@ fun SettingsScreen(
     onOpenToolchain: () -> Unit,
     onOpenSigning: () -> Unit = {},
     onOpenStorageSync: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+    onOpenAiLibrary: () -> Unit = {},
     onOpenDiagnostics: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -562,6 +566,8 @@ fun SettingsScreen(
                 SegmentedRow(stringResource(R.string.settings_linux), stringResource(R.string.settings_linux_desc), Icons.Rounded.Terminal, Color(0xFF0F766E), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenLinux)
                 SegmentedRow(stringResource(R.string.settings_toolchain), stringResource(R.string.settings_toolchain_desc), Icons.Rounded.Memory, Color(0xFFF59E0B), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenToolchain)
                 SegmentedRow(stringResource(R.string.settings_storage_sync), stringResource(R.string.settings_storage_sync_desc), Icons.Rounded.Sync, Color(0xFF0284C7), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenStorageSync)
+                SegmentedRow(stringResource(R.string.agent_settings_title), stringResource(R.string.agent_settings_desc), Icons.Rounded.AutoAwesome, Color(0xFF2563EB), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenAiSettings)
+                SegmentedRow(stringResource(R.string.agent_library_title), stringResource(R.string.agent_library_desc), Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF0D9488), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenAiLibrary)
                 SegmentedRow(stringResource(R.string.signing_title), stringResource(R.string.signing_subtitle), Icons.Rounded.Key, Color(0xFF7C3AED), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenSigning)
                 SegmentedRow(stringResource(R.string.settings_diagnostics), stringResource(R.string.settings_diagnostics_desc), Icons.Rounded.BugReport, Color(0xFFEF4444), { Icon(Icons.Rounded.ChevronRight, null) }, showDivider = false, onClick = onOpenDiagnostics)
             }

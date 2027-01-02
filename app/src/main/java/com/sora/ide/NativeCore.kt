@@ -1254,4 +1254,166 @@ object NativeCore {
     private external fun nativeStorageSyncResolveConflict(conflictId: String, resolution: String): String
     private external fun nativeStorageSyncResolveAll(resolution: String): String
     private external fun nativeStorageSyncRestorePendingDeletions(): String
+
+    // Phase 9: AI Agent wrappers
+    fun agentProviders(): List<AgentProviderSpec> =
+        if (!isLoaded) emptyList() else runCatching { AgentParsers.parseProviders(nativeAgentProviders()) }.getOrDefault(emptyList())
+    fun agentSettingsGet(): AgentSettings =
+        if (!isLoaded) AgentSettings() else runCatching { AgentParsers.parseSettings(nativeAgentSettingsGet()) }.getOrDefault(AgentSettings())
+    fun agentSettingsSave(settings: AgentSettings): Result<AgentSettings> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeAgentSettingsSave(settings.toJson())
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "Save failed"))
+            AgentParsers.parseSettings(raw)
+        }
+    fun agentPermissionRevoke(permId: String): Result<AgentSettings> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            AgentParsers.parseSettings(nativeAgentPermissionRevoke(permId))
+        }
+    fun agentTestConnection(settings: AgentSettings, apiKey: String): ConnectionTestResult =
+        if (!isLoaded) ConnectionTestResult(false, "Native core not loaded", 0L, emptyList())
+        else runCatching { AgentParsers.parseConnectionTest(nativeAgentTestConnection(settings.toJson(), apiKey)) }
+            .getOrElse { ConnectionTestResult(false, it.message ?: "Error", 0L, emptyList()) }
+    fun agentSessionsList(projectId: String, search: String = ""): List<AgentSessionSummary> =
+        if (!isLoaded) emptyList() else runCatching { AgentParsers.parseSessionSummaries(nativeAgentSessionsList(projectId, search)) }.getOrDefault(emptyList())
+    fun agentSessionCreate(projectId: String, projectPath: String, mode: String = "build"): Result<AgentSession> =
+        agentSessionResult { nativeAgentSessionCreate(projectId, projectPath, mode) }
+    fun agentSessionLoad(sessionId: String): Result<AgentSession> =
+        agentSessionResult { nativeAgentSessionLoad(sessionId) }
+    fun agentSessionRename(sessionId: String, title: String): Result<AgentSession> =
+        agentSessionResult { nativeAgentSessionRename(sessionId, title) }
+    fun agentSessionTogglePin(sessionId: String): Result<AgentSession> =
+        agentSessionResult { nativeAgentSessionTogglePin(sessionId) }
+    fun agentSessionDelete(sessionId: String): Result<Unit> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeAgentSessionDelete(sessionId))
+            if (!o.optBoolean("ok", true)) error(o.optString("error", "Delete failed"))
+        }
+    fun agentSessionSetMode(sessionId: String, mode: String): Result<AgentSession> =
+        agentSessionResult { nativeAgentSessionSetMode(sessionId, mode) }
+    fun agentSessionCompact(sessionId: String): Result<AgentSession> =
+        agentSessionResult { nativeAgentSessionCompact(sessionId) }
+    fun agentMessageDelete(sessionId: String, messageId: String): Result<AgentSession> =
+        agentSessionResult { nativeAgentMessageDelete(sessionId, messageId) }
+    fun agentMessageEdit(sessionId: String, messageId: String, newText: String): Result<AgentSession> =
+        agentSessionResult { nativeAgentMessageEdit(sessionId, messageId, newText) }
+    fun agentSnapshot(): AgentTurnSnapshot =
+        if (!isLoaded) AgentTurnSnapshot() else runCatching { AgentParsers.parseTurnSnapshot(nativeAgentSnapshot()) }.getOrDefault(AgentTurnSnapshot())
+    fun agentSend(sessionId: String, projectPath: String, text: String, attachments: List<String>, apiKey: String, fastProot: Boolean): Result<AgentTurnSnapshot> =
+        agentSnapResult { nativeAgentSend(sessionId, projectPath, text, JSONArray(attachments).toString(), apiKey, fastProot) }
+    fun agentStop() { if (isLoaded) runCatching { nativeAgentStop() } }
+    fun agentAnswerPermission(decision: String): Result<AgentTurnSnapshot> =
+        agentSnapResult { nativeAgentAnswerPermission(decision) }
+    fun agentRespondPlan(sessionId: String, projectPath: String, approved: Boolean, feedback: String, apiKey: String, fastProot: Boolean): Result<AgentTurnSnapshot> =
+        agentSnapResult { nativeAgentRespondPlan(sessionId, projectPath, approved, feedback, apiKey, fastProot) }
+    fun agentChangesList(projectPath: String): List<AgentFileChange> =
+        if (!isLoaded) emptyList() else runCatching { AgentParsers.parseChanges(nativeAgentChangesList(projectPath)) }.getOrDefault(emptyList())
+    fun agentChangesAction(projectPath: String, changeId: String, action: String, hunkIndex: Int = -1): Result<List<AgentFileChange>> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeAgentChangesAction(projectPath, changeId, action, hunkIndex)
+            if (raw.trimStart().startsWith("{")) error(JSONObject(raw).optString("error", "Review action failed"))
+            AgentParsers.parseChanges(raw)
+        }
+    fun agentChangesActionAll(projectPath: String, action: String): Result<List<AgentFileChange>> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeAgentChangesActionAll(projectPath, action)
+            if (raw.trimStart().startsWith("{")) error(JSONObject(raw).optString("error", "Review action failed"))
+            AgentParsers.parseChanges(raw)
+        }
+    fun agentInstructionsGet(): String =
+        if (!isLoaded) "" else runCatching { JSONObject(nativeAgentInstructionsGet()).optString("text") }.getOrDefault("")
+    fun agentInstructionsSet(text: String): Result<Unit> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeAgentInstructionsSet(text))
+            if (!o.optBoolean("ok", true)) error(o.optString("error", "Save failed"))
+        }
+    fun agentMemoryList(): List<AgentMemoryEntry> =
+        if (!isLoaded) emptyList() else runCatching { AgentParsers.parseMemoryList(nativeAgentMemoryList()) }.getOrDefault(emptyList())
+    fun agentMemorySave(id: String, title: String, content: String): Result<AgentMemoryEntry> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeAgentMemorySave(id, title, content)
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "Save failed"))
+            AgentMemoryEntry(o.getString("id"), o.optString("title"), o.optString("content"), o.optLong("updated_at_ms"))
+        }
+    fun agentMemoryDelete(id: String): Result<Unit> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeAgentMemoryDelete(id))
+            if (!o.optBoolean("ok", true)) error(o.optString("error", "Delete failed"))
+        }
+    fun agentSkillsList(projectPath: String): List<AgentSkillEntry> =
+        if (!isLoaded) emptyList() else runCatching { AgentParsers.parseSkillsList(nativeAgentSkillsList(projectPath)) }.getOrDefault(emptyList())
+    fun agentSkillSave(name: String, desc: String, content: String, projectPath: String): Result<AgentSkillEntry> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeAgentSkillSave(name, desc, content, projectPath)
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "Save failed"))
+            AgentSkillEntry(o.getString("name"), o.optString("description"), o.optString("content"), o.optString("scope", "project"), o.optString("path"))
+        }
+    fun agentSkillDelete(name: String, scope: String, projectPath: String): Result<Unit> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeAgentSkillDelete(name, scope, projectPath))
+            if (!o.optBoolean("ok", true)) error(o.optString("error", "Delete failed"))
+        }
+    fun agentSkillPreviewZip(zipPath: String): SkillZipPreview =
+        if (!isLoaded) SkillZipPreview(false, "", emptyList(), "", emptyList(), "Native core not loaded")
+        else runCatching { AgentParsers.parseSkillZipPreview(nativeAgentSkillPreviewZip(zipPath)) }
+            .getOrElse { SkillZipPreview(false, "", emptyList(), "", emptyList(), it.message) }
+    fun agentSkillInstallZip(zipPath: String, projectPath: String): Result<AgentSkillEntry> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeAgentSkillInstallZip(zipPath, projectPath)
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "Install failed"))
+            AgentSkillEntry(o.getString("name"), o.optString("description"), o.optString("content"), o.optString("scope", "project"), o.optString("path"))
+        }
+
+    private inline fun agentSessionResult(call: () -> String): Result<AgentSession> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = call()
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "Session error"))
+            AgentParsers.parseSession(raw)
+        }
+    private inline fun agentSnapResult(call: () -> String): Result<AgentTurnSnapshot> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = call()
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "Agent error"))
+            AgentParsers.parseTurnSnapshot(raw)
+        }
+
+    private external fun nativeAgentProviders(): String
+    private external fun nativeAgentSettingsGet(): String
+    private external fun nativeAgentSettingsSave(settingsJson: String): String
+    private external fun nativeAgentPermissionRevoke(permId: String): String
+    private external fun nativeAgentTestConnection(settingsJson: String, apiKey: String): String
+    private external fun nativeAgentSessionsList(projectId: String, search: String): String
+    private external fun nativeAgentSessionCreate(projectId: String, projectPath: String, mode: String): String
+    private external fun nativeAgentSessionLoad(sessionId: String): String
+    private external fun nativeAgentSessionRename(sessionId: String, title: String): String
+    private external fun nativeAgentSessionTogglePin(sessionId: String): String
+    private external fun nativeAgentSessionDelete(sessionId: String): String
+    private external fun nativeAgentSessionSetMode(sessionId: String, mode: String): String
+    private external fun nativeAgentSessionCompact(sessionId: String): String
+    private external fun nativeAgentMessageDelete(sessionId: String, messageId: String): String
+    private external fun nativeAgentMessageEdit(sessionId: String, messageId: String, newText: String): String
+    private external fun nativeAgentSnapshot(): String
+    private external fun nativeAgentSend(sessionId: String, projectPath: String, text: String, attachmentsJson: String, apiKey: String, fastProot: Boolean): String
+    private external fun nativeAgentStop()
+    private external fun nativeAgentAnswerPermission(decision: String): String
+    private external fun nativeAgentRespondPlan(sessionId: String, projectPath: String, approved: Boolean, feedback: String, apiKey: String, fastProot: Boolean): String
+    private external fun nativeAgentChangesList(projectPath: String): String
+    private external fun nativeAgentChangesAction(projectPath: String, changeId: String, action: String, hunkIndex: Int): String
+    private external fun nativeAgentChangesActionAll(projectPath: String, action: String): String
+    private external fun nativeAgentInstructionsGet(): String
+    private external fun nativeAgentInstructionsSet(text: String): String
+    private external fun nativeAgentMemoryList(): String
+    private external fun nativeAgentMemorySave(id: String, title: String, content: String): String
+    private external fun nativeAgentMemoryDelete(id: String): String
+    private external fun nativeAgentSkillsList(projectPath: String): String
+    private external fun nativeAgentSkillSave(name: String, desc: String, content: String, projectPath: String): String
+    private external fun nativeAgentSkillDelete(name: String, scope: String, projectPath: String): String
+    private external fun nativeAgentSkillPreviewZip(zipPath: String): String
+    private external fun nativeAgentSkillInstallZip(zipPath: String, projectPath: String): String
 }
