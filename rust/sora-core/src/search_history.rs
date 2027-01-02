@@ -53,40 +53,34 @@ pub fn find_project_root(file_path: &Path) -> Option<PathBuf> {
     None
 }
 
-pub fn record_history_snapshot(
-    project_path: &str,
+pub fn record_history_bytes(
+    project_path: &Path,
     rel_path: &str,
+    bytes: &[u8],
     reason: &str,
 ) -> Result<Option<HistoryEntry>, String> {
-    let root = Path::new(project_path);
-    let target = root.join(rel_path);
-    if !target.is_file() {
+    if bytes.len() as u64 > MAX_TEXT_FILE_BYTES {
         return Ok(None);
     }
-    let meta = fs::metadata(&target).map_err(|e| e.to_string())?;
-    if meta.len() > MAX_TEXT_FILE_BYTES {
-        return Ok(None);
-    }
-    let bytes = fs::read(&target).map_err(|e| e.to_string())?;
-    let hash = sha256_bytes(&bytes);
+    let hash = sha256_bytes(bytes);
     let norm_rel = rel_path.replace('\\', "/");
 
-    let mut existing = read_index(root);
+    let mut existing = read_index(project_path);
     if let Some(last) = existing.iter().rev().find(|e| e.rel_path == norm_rel) {
         if last.sha256 == hash && reason == "save" {
             return Ok(None);
         }
     }
 
-    let hdir = history_dir(root);
+    let hdir = history_dir(project_path);
     fs::create_dir_all(&hdir).map_err(|e| e.to_string())?;
-    ensure_git_exclude_soraide(root);
+    ensure_git_exclude_soraide(project_path);
 
     let ts = now_ms();
     let id = format!("{}_{}", ts, &hash[..hash.len().min(8)]);
     let safe_name = norm_rel.replace(['/', '\\', ':', ' '], "__");
     let snap_file = format!("{}_{}", id, safe_name);
-    fs::write(hdir.join(&snap_file), &bytes).map_err(|e| e.to_string())?;
+    fs::write(hdir.join(&snap_file), bytes).map_err(|e| e.to_string())?;
 
     let entry = HistoryEntry {
         id,
@@ -106,8 +100,26 @@ pub fn record_history_snapshot(
             let _ = fs::remove_file(hdir.join(&old.snap_file));
         }
     }
-    write_index(root, &existing)?;
+    write_index(project_path, &existing)?;
     Ok(Some(entry))
+}
+
+pub fn record_history_snapshot(
+    project_path: &str,
+    rel_path: &str,
+    reason: &str,
+) -> Result<Option<HistoryEntry>, String> {
+    let root = Path::new(project_path);
+    let target = root.join(rel_path);
+    if !target.is_file() {
+        return Ok(None);
+    }
+    let meta = fs::metadata(&target).map_err(|e| e.to_string())?;
+    if meta.len() > MAX_TEXT_FILE_BYTES {
+        return Ok(None);
+    }
+    let bytes = fs::read(&target).map_err(|e| e.to_string())?;
+    record_history_bytes(root, rel_path, &bytes, reason)
 }
 
 /// Automatically snapshots an existing file before `fs_ops::write_text_file` overwrites it.

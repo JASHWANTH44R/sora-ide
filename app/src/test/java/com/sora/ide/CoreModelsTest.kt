@@ -326,5 +326,40 @@ class CoreModelsTest {
         val ed = EditorSettings(lspEnabled = true, customSnippetsJson = """[{"prefix":"hi","label":"Hi","body":"hello $0","language":"kotlin"}]""")
         assertEquals(ed, EditorSettings.fromJson(ed.toJson()))
     }
+
+    @Test
+    fun parsesPhase8StorageSyncPayloads() {
+        val raw = """{
+            "phone_folder":"/storage/emulated/0/SoraIDE-Projects",
+            "workspace_root":"/data/user/0/com.sora.ide/files/projects",
+            "phone_folder_exists":true,
+            "last_sync_ms":1700000000000,
+            "last_summary":{"ok":true,"timestamp_ms":1700000000000,"copied_to_phone":3,"copied_to_app":1,"updated_on_phone":2,"updated_on_app":0,"deleted_on_phone":0,"deleted_on_app":0,"imported_projects":1,"conflicts_found":1,"deletions_held":2,"mass_delete_prompt":true,"skipped_external":1,"errors":[]},
+            "project_count_app":2,
+            "project_count_phone":2,
+            "external_only_projects":["ExtApp"],
+            "conflicts":[{"id":"c_abc","project_id":"demo","project_name":"Demo","rel_path":"src/Main.kt","kind":"both_modified","app_state":"file","phone_state":"file","app_size":120,"phone_size":140,"app_modified_ms":10,"phone_modified_ms":20,"app_sha256":"aaa","phone_sha256":"bbb","detected_at_ms":30}],
+            "pending_deletions":[{"project_id":"demo","project_name":"Demo","rel_path":"old.txt","target_side":"app","is_dir":false,"size_bytes":42}],
+            "excluded_patterns":[".soraide",".git","build"],
+            "last_error":null
+        }"""
+        val st = NativeCore.parseSyncStatus(raw)
+        assertTrue(st.phoneFolderExists)
+        assertEquals(2, st.projectCountApp)
+        assertEquals(listOf("ExtApp"), st.externalOnlyProjects)
+        assertEquals(true, st.lastSummary?.massDeletePrompt)
+        assertEquals(1, st.conflicts.size)
+        assertEquals("both_modified", st.conflicts[0].kind)
+        assertEquals(1, st.pendingDeletions.size)
+        assertEquals("app", st.pendingDeletions[0].targetSide)
+        assertEquals(null, st.lastError)
+
+        val detail = NativeCore.parseConflictDetail(
+            """{"conflict":{"id":"c_abc","project_id":"demo","project_name":"Demo","rel_path":"src/Main.kt","kind":"file_vs_folder","app_state":"file","phone_state":"dir","app_size":12,"phone_size":0,"app_modified_ms":1,"phone_modified_ms":2},"diff":"@@ -1 +1 @@\n-a\n+b","app_preview":"a","phone_preview":"(Folder on phone side)","is_binary":false}""",
+        )
+        assertEquals("file_vs_folder", detail.conflict.kind)
+        assertEquals("dir", detail.conflict.phoneState)
+        assertTrue(detail.diff.contains("+b"))
+    }
 }
 

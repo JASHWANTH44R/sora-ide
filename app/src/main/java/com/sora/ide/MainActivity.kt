@@ -73,7 +73,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 private enum class Route {
     Home, Templates, NewProject, Clone, ImportProject, FileManager, ImportFolderPicker, Workspace,
-    Setup, Linux, Terminal, Signing, Preview, Dependencies, Settings, Appearance, EditorSettings, Toolchain, Diagnostics, About, PermissionsReview,
+    Setup, Linux, Terminal, Signing, Preview, Dependencies, StorageSync, Settings, Appearance, EditorSettings, Toolchain, Diagnostics, About, PermissionsReview,
 }
 
 class MainActivity : ComponentActivity() {
@@ -238,6 +238,10 @@ private fun SoraApp(
                     Route.Linux -> LinuxScreen(settings = settings, capabilities = initResult.capabilities, onUpdateSettings = vm::updateSettings, onBack = ::pop, onOpenTerminal = { push(Route.Terminal) })
                     Route.Terminal -> TerminalScreen(settings = settings, onBack = ::pop, onOpenLinux = { push(Route.Linux) })
                     Route.Signing -> SigningScreen(settings = settings, initialProjectId = signingProjectId, onBack = ::pop)
+                    Route.StorageSync -> StorageSyncScreen(
+                        onBack = ::pop,
+                        onOpenFolder = { path -> fmInitialPath = path; push(Route.FileManager) },
+                    )
                     Route.Settings -> SettingsScreen(
                         onBack = ::pop,
                         onOpenAppearance = { push(Route.Appearance) },
@@ -245,6 +249,7 @@ private fun SoraApp(
                         onOpenLinux = { push(Route.Linux) },
                         onOpenToolchain = { push(Route.Toolchain) },
                         onOpenSigning = { signingProjectId = null; push(Route.Signing) },
+                        onOpenStorageSync = { push(Route.StorageSync) },
                         onOpenDiagnostics = { push(Route.Diagnostics) },
                         onOpenPermissions = { push(Route.PermissionsReview) },
                         onOpenAbout = { push(Route.About) },
