@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -126,10 +127,10 @@ fun EditorSettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 SoraTopBar(
                     title = stringResource(R.string.ed_title),
                     subtitle = stringResource(R.string.settings_editor_desc),
@@ -491,7 +492,7 @@ fun EditorSettingsScreen(
                     }
                 }
 
-                OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight)) {
                     Text(stringResource(R.string.ed_reset))
                 }
                 Spacer(Modifier.height(8.dp))

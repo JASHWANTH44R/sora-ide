@@ -188,7 +188,7 @@ fun PreviewScreen(
                         Slider(value = zoom, onValueChange = { zoom = it }, valueRange = 0.45f..1.5f, modifier = Modifier.weight(1f))
                     }
                 } else if (preview.mode == "html" || preview.mode == "markdown") {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Switch(checked = jsEnabled, onCheckedChange = { jsEnabled = it })
                             Text(stringResource(R.string.p7_preview_js), style = MaterialTheme.typography.labelMedium)

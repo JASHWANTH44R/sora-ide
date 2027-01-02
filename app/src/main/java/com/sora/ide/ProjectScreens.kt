@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -407,7 +408,7 @@ private fun TemplateCard(
             Row(
                 modifier = Modifier.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 TemplateWireframePreview(
                     templateId = tpl.id,
@@ -496,10 +497,10 @@ fun TemplatePickerScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 SoraTopBar(
                     title = stringResource(R.string.templates_title),
                     subtitle = stringResource(R.string.templates_subtitle),
@@ -641,17 +642,17 @@ fun NewProjectScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 SoraTopBar(title = stringResource(R.string.new_project_title), subtitle = template.name, onBack = onBack)
 
                 // Live Output Preview Card
                 HeroGradientCard {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
                             modifier = Modifier
@@ -763,7 +764,7 @@ fun NewProjectScreen(
                             .onSuccess(onCreated)
                             .onFailure { errorMsg = it.message }
                     },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
                     shape = MaterialTheme.shapes.large,
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -797,10 +798,10 @@ fun CloneScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 SoraTopBar(
                     title = stringResource(R.string.clone_title),
                     subtitle = stringResource(R.string.clone_subtitle),
@@ -808,7 +809,7 @@ fun CloneScreen(
                 )
 
                 SegmentedCard(contentPadding = PaddingValues(16.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                         OutlinedTextField(
                             value = url,
                             onValueChange = { url = it },
@@ -823,7 +824,7 @@ fun CloneScreen(
                             LinearProgressIndicator(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape))
                             OutlinedButton(
                                 onClick = { NativeCore.projectCloneStop() },
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
                             ) {
                                 Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -839,7 +840,7 @@ fun CloneScreen(
                                     }
                                 },
                                 enabled = url.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
@@ -907,10 +908,10 @@ fun ImportProjectScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 SoraTopBar(
                     title = stringResource(R.string.import_title),
                     subtitle = stringResource(R.string.import_subtitle),
@@ -934,8 +935,8 @@ fun ImportProjectScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     onClick = { if (!working) zipPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
                 ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.padding(SoraTokens.ScreenPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
@@ -965,9 +966,9 @@ fun ImportProjectScreen(
                     onClick = { if (!working) onPickFolder() },
                 ) {
                     Row(
-                        Modifier.padding(18.dp),
+                        Modifier.padding(SoraTokens.ScreenPadding),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
                             modifier = Modifier

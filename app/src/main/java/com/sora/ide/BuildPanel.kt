@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -480,7 +481,7 @@ fun RunGradleTaskSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = SoraTokens.ScreenPadding, vertical = SoraTokens.CardGap),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.build_run_task), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -514,7 +515,7 @@ fun RunGradleTaskSheet(
             Button(
                 onClick = { onRun(command.trim(), rebuild); onDismiss() },
                 enabled = validationError == null && command.isNotBlank() && !buildState.busy,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -662,7 +663,7 @@ fun ApkReadyDialog(
         )
         "hero" -> Dialog(onDismissRequest = onDismiss) {
             Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.surfaceContainerLow) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.padding(SoraTokens.ScreenPadding), verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                     HeroGradientCard(contentPadding = PaddingValues(18.dp)) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -694,7 +695,7 @@ fun ApkReadyDialog(
                             modifier = Modifier.padding(10.dp),
                         )
                     }
-                    Button(onClick = { ApkActions.installApk(context, artifact) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                    Button(onClick = { ApkActions.installApk(context, artifact) }, modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight)) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.apk_install))

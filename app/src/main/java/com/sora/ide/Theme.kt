@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,14 +29,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -54,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -189,18 +197,55 @@ private fun darkSchemeFor(accent: String): ColorScheme = when (accent) {
     )
 }
 
+/**
+ * Shared compact Material 3 sizing & spacing tokens used across all screens.
+ * Keep text sizes in sp and heights as minimums (heightIn) so large system fonts wrap cleanly.
+ */
+object SoraTokens {
+    val ScreenPadding = 12.dp
+    val CardGap = 8.dp
+    val CardPadding = 12.dp
+    val RowGap = 6.dp
+    val RowVerticalPadding = 10.dp
+    val CornerRadius = 16.dp
+    val IconSize = 32.dp
+    val IconGlyph = 17.dp
+    val ChipMinHeight = 28.dp
+    val ButtonMinHeight = 32.dp
+    val PrimaryCtaHeight = 40.dp
+    val TouchTarget = 48.dp
+    val ProgressThin = 4.dp
+    val BrandMarkDefault = 36.dp
+}
+
+val SoraTypography = Typography(
+    headlineLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold),
+    headlineMedium = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold),
+    headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold),
+    titleLarge = TextStyle(fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
+    titleSmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal),
+    bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
+    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal),
+    labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold),
+    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
+)
+
 private fun shapesFor(corners: String): Shapes = when (corners) {
     "sharp" -> Shapes(
         extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(6.dp),
-        medium = RoundedCornerShape(8.dp), large = RoundedCornerShape(10.dp), extraLarge = RoundedCornerShape(14.dp),
+        medium = RoundedCornerShape(8.dp), large = RoundedCornerShape(10.dp), extraLarge = RoundedCornerShape(12.dp),
     )
     "round" -> Shapes(
-        extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(18.dp),
-        medium = RoundedCornerShape(24.dp), large = RoundedCornerShape(30.dp), extraLarge = RoundedCornerShape(36.dp),
+        extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp),
+        medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(22.dp), extraLarge = RoundedCornerShape(26.dp),
     )
     else -> Shapes(
-        extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp),
+        extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp),
+        medium = RoundedCornerShape(12.dp), large = SoraTokens.CornerRadius.let { RoundedCornerShape(it) },
+        extraLarge = SoraTokens.CornerRadius.let { RoundedCornerShape(it) },
     )
 }
 
@@ -247,8 +292,14 @@ fun AppTheme(settings: AppSettings, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalDensity provides scaledDensity,
         LocalAnimationLevel provides settings.animations,
+        LocalMinimumInteractiveComponentSize provides SoraTokens.TouchTarget,
     ) {
-        MaterialTheme(colorScheme = colors, shapes = shapesFor(settings.corners), content = content)
+        MaterialTheme(
+            colorScheme = colors,
+            shapes = shapesFor(settings.corners),
+            typography = SoraTypography,
+            content = content,
+        )
     }
 }
 
@@ -267,7 +318,7 @@ fun ResponsiveColumn(
 }
 
 @Composable
-fun SoraBrandMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
+fun SoraBrandMark(size: Dp = SoraTokens.BrandMarkDefault, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(size * 0.28f)
     Surface(
@@ -299,13 +350,13 @@ fun SoraBrandMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
 @Composable
 fun HeroGradientCard(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(20.dp),
+    contentPadding: PaddingValues = PaddingValues(SoraTokens.CardPadding),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.large,
         color = Color.Transparent,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
     ) {
@@ -333,24 +384,25 @@ fun SoraTopBar(
     actions: @Composable () -> Unit = {},
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.size(40.dp),
+                onClick = onBack,
+                modifier = Modifier.size(34.dp),
             ) {
-                IconButton(onClick = onBack) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.back),
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -378,11 +430,11 @@ fun SoraTopBar(
 fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
-        modifier = modifier.padding(start = 6.dp, top = 6.dp, bottom = 2.dp),
+        letterSpacing = 0.6.sp,
+        modifier = modifier.padding(start = 4.dp, top = 2.dp, bottom = 0.dp),
     )
 }
 
@@ -418,24 +470,24 @@ fun SegmentedRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = SoraTokens.CardPadding, vertical = SoraTokens.RowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (icon != null) {
                 val fg = iconTint ?: cs.primary
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(SoraTokens.IconSize)
                         .clip(MaterialTheme.shapes.small)
                         .background(fg.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                    Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(SoraTokens.IconGlyph))
                 }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (!subtitle.isNullOrBlank()) {
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
@@ -444,7 +496,7 @@ fun SegmentedRow(
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = SoraTokens.CardPadding),
                 color = cs.outlineVariant.copy(alpha = 0.4f),
             )
         }
@@ -474,16 +526,127 @@ fun StatusChip(
         tone == StatusTone.Warning && lightBg -> Color(0xFF92400E)
         else -> fg
     }
-    Surface(modifier = modifier, shape = CircleShape, color = bg) {
-        Text(
-            text = text,
-            color = finalFg,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    Surface(
+        modifier = modifier.heightIn(min = SoraTokens.ChipMinHeight),
+        shape = CircleShape,
+        color = bg,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                color = finalFg,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+fun CompactPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = SoraTokens.ButtonMinHeight),
+        shape = CircleShape,
+        color = if (enabled) cs.primary else cs.onSurface.copy(alpha = 0.12f),
+        contentColor = if (enabled) cs.onPrimary else cs.onSurface.copy(alpha = 0.38f),
+    ) {
+        Row(
+            modifier = Modifier.padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        ) {
+            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+fun CompactOutlinedButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = SoraTokens.ButtonMinHeight),
+        shape = CircleShape,
+        color = Color.Transparent,
+        contentColor = if (enabled) cs.primary else cs.onSurface.copy(alpha = 0.38f),
+        border = BorderStroke(1.dp, if (enabled) cs.outline else cs.onSurface.copy(alpha = 0.12f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        ) {
+            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+fun CompactTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = SoraTokens.ButtonMinHeight),
+        shape = CircleShape,
+        color = Color.Transparent,
+        contentColor = if (enabled) cs.primary else cs.onSurface.copy(alpha = 0.38f),
+    ) {
+        Row(
+            modifier = Modifier.padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        ) {
+            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -499,21 +662,21 @@ fun <T> ConnectedChoiceGroup(
             val isSelected = value == selected
             val shape = when {
                 options.size == 1 -> MaterialTheme.shapes.medium
-                index == 0 -> RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp)
-                index == options.lastIndex -> RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp)
+                index == 0 -> RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp, topEnd = 6.dp, bottomEnd = 6.dp)
+                index == options.lastIndex -> RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 14.dp, bottomEnd = 14.dp)
                 else -> RoundedCornerShape(6.dp)
             }
             Surface(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).heightIn(min = SoraTokens.ButtonMinHeight),
                 shape = shape,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                 onClick = { onSelect(value) },
             ) {
-                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
                     Text(
                         label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -547,9 +710,9 @@ fun BannerCard(
         color = accent.copy(alpha = if (lightBg) 0.10f else 0.14f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.30f)),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (icon != null) Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+        Column(Modifier.padding(SoraTokens.CardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (icon != null) Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = accent)
             }
             Text(body, style = MaterialTheme.typography.bodySmall, color = cs.onSurface.copy(alpha = 0.88f))
@@ -573,12 +736,12 @@ fun ConsoleLogBox(
     ) {
         Text(
             text = text.ifBlank { emptyText }.trimEnd(),
-            style = MaterialTheme.typography.bodySmall.copy(
+            style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = FontFamily.Monospace,
-                lineHeight = 18.sp,
+                lineHeight = 15.sp,
             ),
             color = if (text.isBlank()) Color(0xFF6B7FA6) else Color(0xFFD6E2FF),
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(10.dp),
         )
     }
 }
@@ -597,7 +760,7 @@ fun StepRail(
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
                         .background(
                             when {
@@ -609,7 +772,7 @@ fun StepRail(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (done) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(13.dp))
                     } else {
                         Text(
                             "${idx + 1}",
@@ -619,7 +782,7 @@ fun StepRail(
                         )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     label,
                     style = MaterialTheme.typography.labelSmall,
@@ -641,26 +804,25 @@ fun EmptyStateCard(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    SegmentedCard(contentPadding = PaddingValues(24.dp)) {
+    SegmentedCard(contentPadding = PaddingValues(16.dp)) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(4.dp))
-                androidx.compose.material3.Button(onClick = onAction) { Text(actionLabel) }
+                CompactPrimaryButton(text = actionLabel, onClick = onAction)
             }
         }
     }
@@ -670,7 +832,7 @@ fun EmptyStateCard(
 fun ExpressiveIconBadge(
     icon: ImageVector,
     tint: Color,
-    size: Dp = 40.dp,
+    size: Dp = SoraTokens.IconSize,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(size * 0.30f)
@@ -700,21 +862,21 @@ fun MetricStatTile(
     val cs = MaterialTheme.colorScheme
     val content: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExpressiveIconBadge(icon = icon, tint = accent, size = 34.dp)
+                ExpressiveIconBadge(icon = icon, tint = accent, size = 28.dp)
                 if (selected) {
                     Icon(
                         Icons.Rounded.Check,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
@@ -729,7 +891,7 @@ fun MetricStatTile(
                 )
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -768,4 +930,5 @@ fun MetricStatTile(
         )
     }
 }
+
 

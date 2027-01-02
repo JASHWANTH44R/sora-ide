@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -156,7 +157,7 @@ fun FileManagerScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -234,7 +235,7 @@ fun FileManagerScreen(
                 }
 
                 if (pickFolderMode && onFolderPicked != null) {
-                    Button(onClick = { onFolderPicked(currentDir) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Button(onClick = { onFolderPicked(currentDir) }, modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight)) {
                         Text(stringResource(R.string.fm_select_this_folder))
                     }
                 }

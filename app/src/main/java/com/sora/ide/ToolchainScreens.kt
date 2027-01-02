@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
@@ -121,8 +123,8 @@ fun SetupScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = SoraTokens.ScreenPadding, vertical = SoraTokens.CardGap),
+                verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap),
             ) {
                 Text(
                     "${tool.name} • ${stringResource(R.string.setup_pick_version)}",
@@ -176,10 +178,10 @@ fun SetupScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 SoraTopBar(
                     title = stringResource(R.string.setup_title),
                     subtitle = stringResource(R.string.setup_subtitle),
@@ -195,33 +197,41 @@ fun SetupScreen(
                     )
                 }
 
-                // Summary Hero Card with Ubuntu status, progress, and Install All CTA
+                // Compact Summary Hero Card
                 HeroGradientCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.setup_installed_summary, installedCount, catalog.tools.size),
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StatusChip("AGP ${state.manifest.targetAgp}", if (compat.blocked) StatusTone.Error else StatusTone.Info)
+                    }
+
+                    Spacer(Modifier.height(SoraTokens.RowGap))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                stringResource(R.string.setup_installed_summary, installedCount, catalog.tools.size),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = if (queueAll.isEmpty()) stringResource(R.string.setup_nothing_queued)
-                                else stringResource(R.string.setup_size_est, ShareUtils.formatBytes(queueSizeBytes)),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        StatusChip("AGP ${state.manifest.targetAgp}", if (compat.blocked) StatusTone.Error else StatusTone.Info)
-                    }
-
-                    if (freeBytes > 0L) {
-                        Spacer(Modifier.height(8.dp))
-                        val lowSpace = queueSizeBytes > 0L && freeBytes < queueSizeBytes + 500_000_000L
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (queueAll.isEmpty()) stringResource(R.string.setup_nothing_queued)
+                            else stringResource(R.string.setup_size_est, ShareUtils.formatBytes(queueSizeBytes)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (freeBytes > 0L) {
+                            Spacer(Modifier.width(8.dp))
+                            val lowSpace = queueSizeBytes > 0L && freeBytes < queueSizeBytes + 500_000_000L
                             StatusChip(
                                 stringResource(
                                     if (lowSpace) R.string.setup_low_space else R.string.setup_free_space,
@@ -232,51 +242,69 @@ fun SetupScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(SoraTokens.CardGap))
                     val barFrac = if (state.busy) state.progress?.coerceIn(0f, 1f) else (installedCount.toFloat() / totalCount.toFloat())
                     if (barFrac == null) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape))
+                        LinearProgressIndicator(Modifier.fillMaxWidth().height(SoraTokens.ProgressThin).clip(CircleShape))
                     } else {
                         LinearProgressIndicator(
                             progress = { barFrac },
-                            modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
+                            modifier = Modifier.fillMaxWidth().height(SoraTokens.ProgressThin).clip(CircleShape),
                         )
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(SoraTokens.CardGap))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(
-                                Icons.Rounded.Terminal,
-                                contentDescription = null,
-                                tint = if (linux.ready) Color(0xFF16A34A) else Color(0xFFD97706),
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.setup_step_ubuntu), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    stringResource(if (linux.ready) R.string.l_ready else R.string.setup_ubuntu_needed),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Terminal,
+                                    contentDescription = null,
+                                    tint = if (linux.ready) Color(0xFF16A34A) else Color(0xFFD97706),
+                                    modifier = Modifier.size(16.dp),
                                 )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(R.string.setup_step_ubuntu),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        stringResource(if (linux.ready) R.string.l_ready else R.string.setup_ubuntu_needed),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (linux.ready) {
+                                    StatusChip(stringResource(R.string.status_ready), StatusTone.Success)
+                                }
                             }
                             if (!linux.ready) {
-                                TextButton(onClick = onOpenLinux) { Text(stringResource(R.string.home_open_linux)) }
-                            } else {
-                                StatusChip(stringResource(R.string.status_ready), StatusTone.Success)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    CompactOutlinedButton(
+                                        text = stringResource(R.string.home_open_linux),
+                                        onClick = onOpenLinux,
+                                    )
+                                }
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(SoraTokens.CardGap))
                     if (state.busy) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -287,9 +315,12 @@ fun SetupScreen(
                                 state.statusMessage,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
                             if (state.queueTotal > 0) {
+                                Spacer(Modifier.width(6.dp))
                                 StatusChip(
                                     stringResource(R.string.setup_queue_progress, (state.queueDone + 1).coerceAtMost(state.queueTotal), state.queueTotal),
                                     StatusTone.Info,
@@ -297,7 +328,7 @@ fun SetupScreen(
                             }
                         }
                         if (state.bytesDownloaded > 0L) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(2.dp))
                             val dl = ShareUtils.formatBytes(state.bytesDownloaded)
                             val speed = ShareUtils.formatBytes(state.bytesPerSec)
                             val pct = state.progress?.let { " • " + stringResource(R.string.linux_stage_percent, (it * 100f).roundToInt()) }.orEmpty()
@@ -305,74 +336,83 @@ fun SetupScreen(
                                 (state.totalBytes?.let {
                                     stringResource(R.string.linux_progress_bytes, dl, ShareUtils.formatBytes(it), speed)
                                 } ?: stringResource(R.string.linux_progress_only, dl, speed)) + pct,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (state.filesExtracted > 0L) {
                             Text(
                                 stringResource(R.string.files_count, state.filesExtracted.toInt()),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedButton(onClick = { Toolchain.stop() }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.height(SoraTokens.RowGap))
+                        OutlinedButton(
+                            onClick = { Toolchain.stop() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.stop))
+                            Text(stringResource(R.string.stop), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                         }
                     } else {
                         Button(
                             onClick = { Toolchain.install(context, queueAll, settings.fastProot) },
                             enabled = is64 && linux.ready && !compat.blocked && queueAll.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(
                                 if (queueAll.isNotEmpty()) {
                                     stringResource(R.string.setup_install_all_size, ShareUtils.formatBytes(queueSizeBytes))
                                 } else {
                                     stringResource(R.string.setup_install_all)
                                 },
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
 
-                // Target AGP selector & quick preset buttons
+                // Target AGP selector & quick preset buttons (separate rows to prevent 1-letter wrap)
                 if (catalog.agpBands.isNotEmpty()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SectionHeader(stringResource(R.string.setup_agp_target))
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(
-                                enabled = !state.busy,
-                                onClick = {
-                                    catalog.tools.filter { isOptionalTool(it.id) }.forEach { Toolchain.setSkipped(it.id, true) }
-                                },
-                            ) { Text(stringResource(R.string.setup_skip_optional)) }
-                            TextButton(
-                                enabled = !state.busy && state.manifest.skipped.isNotEmpty(),
-                                onClick = {
-                                    catalog.tools.forEach { Toolchain.setSkipped(it.id, false) }
-                                },
-                            ) { Text(stringResource(R.string.setup_restore_optional)) }
-                        }
+                        CompactTextButton(
+                            text = stringResource(R.string.setup_skip_optional),
+                            enabled = !state.busy,
+                            onClick = {
+                                catalog.tools.filter { isOptionalTool(it.id) }.forEach { Toolchain.setSkipped(it.id, true) }
+                            },
+                        )
+                        CompactTextButton(
+                            text = stringResource(R.string.setup_restore_optional),
+                            enabled = !state.busy && state.manifest.skipped.isNotEmpty(),
+                            onClick = {
+                                catalog.tools.forEach { Toolchain.setSkipped(it.id, false) }
+                            },
+                        )
                     }
+                    SectionHeader(stringResource(R.string.setup_agp_target))
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         catalog.agpBands.forEach { band ->
                             FilterChip(
                                 selected = state.manifest.targetAgp == band,
                                 onClick = { Toolchain.setTargetAgp(band) },
-                                label = { Text("AGP $band") },
+                                label = { Text("AGP $band", style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
                             )
                         }
                     }
@@ -417,19 +457,20 @@ fun SetupScreen(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     categories.forEach { (id, res) ->
                         val count = if (id == "all") catalog.tools.size else catalog.tools.count { toolCategory(it.id) == id }
                         FilterChip(
                             selected = categoryFilter == id,
                             onClick = { categoryFilter = id },
-                            label = { Text("${stringResource(res)} ($count)") },
+                            label = { Text("${stringResource(res)} ($count)", style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                            modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
                         )
                     }
                 }
 
-                // Tool cards
+                // Compact 4-row Tool Cards
                 val visibleTools = if (categoryFilter == "all") catalog.tools else catalog.tools.filter { toolCategory(it.id) == categoryFilter }
                 visibleTools.forEach { tool ->
                     val selectedVer = state.manifest.selected[tool.id] ?: tool.defaultVersion
@@ -454,33 +495,37 @@ fun SetupScreen(
                             color = if (isActive) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                         ),
                     ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(
+                            Modifier.padding(
+                                start = SoraTokens.CardPadding,
+                                end = SoraTokens.CardPadding,
+                                top = SoraTokens.CardPadding,
+                                bottom = 4.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(SoraTokens.RowGap),
+                        ) {
+                            // Row 1: 32dp icon, title, small status chip
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(SoraTokens.IconSize)
                                         .clip(CircleShape)
                                         .background(accent.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(catIcon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                                    Icon(catIcon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                                 }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        "${tool.stepOrder}. ${tool.name}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        tool.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                                Text(
+                                    "${tool.stepOrder}. ${tool.name}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
                                 StatusChip(
                                     text = stringResource(
                                         when {
@@ -501,46 +546,55 @@ fun SetupScreen(
                                 )
                             }
 
+                            // Row 2: full-width description (max 2 lines)
+                            Text(
+                                tool.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+
                             if (isActive) {
                                 val p = state.progress?.coerceIn(0f, 1f)
                                 if (p == null) {
-                                    LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+                                    LinearProgressIndicator(Modifier.fillMaxWidth().height(SoraTokens.ProgressThin).clip(CircleShape))
                                 } else {
-                                    LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+                                    LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().height(SoraTokens.ProgressThin).clip(CircleShape))
                                 }
                             }
 
-                            FlowRow(
+                            // Row 3: version dropdown and download size (no separate "N versions" chip)
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Surface(
                                     shape = MaterialTheme.shapes.small,
                                     color = accent.copy(alpha = 0.10f),
+                                    modifier = Modifier.weight(1f, fill = false).heightIn(min = SoraTokens.ChipMinHeight),
                                     onClick = { if (!state.busy && tool.versions.size > 1) pickingTool = tool },
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     ) {
                                         Text(
                                             verSpec.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontFamily = FontFamily.Monospace,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                             color = accent,
                                             fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         if (tool.versions.size > 1) {
-                                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
                                         }
                                     }
                                 }
                                 StatusChip(ShareUtils.formatBytes(verSpec.sizeBytes), StatusTone.Neutral)
-                                if (tool.versions.size > 1) {
-                                    StatusChip(stringResource(R.string.setup_versions_count, tool.versions.size), StatusTone.Info)
-                                }
                             }
 
                             installed?.let {
@@ -548,33 +602,33 @@ fun SetupScreen(
                                     stringResource(R.string.setup_installed_version, it.version, it.filesExtracted.toInt()),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
 
+                            // Row 4: Skip and Install aligned right (32dp visible pill, 48dp touch target)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                OutlinedButton(
+                                CompactOutlinedButton(
+                                    text = stringResource(if (skipped) R.string.setup_unskip else R.string.setup_skip),
                                     enabled = !state.busy,
                                     onClick = { Toolchain.setSkipped(tool.id, !skipped) },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                ) { Text(stringResource(if (skipped) R.string.setup_unskip else R.string.setup_skip)) }
-                                Button(
+                                )
+                                CompactPrimaryButton(
+                                    text = stringResource(
+                                        when {
+                                            state.error != null && state.activeToolId == tool.id -> R.string.retry
+                                            installed != null -> R.string.setup_reinstall
+                                            else -> R.string.setup_install
+                                        },
+                                    ),
                                     enabled = !state.busy && is64 && linux.ready && !compat.blocked,
                                     onClick = { Toolchain.install(context, listOf(tool.id to verSpec.version), settings.fastProot) },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                ) {
-                                    Text(
-                                        stringResource(
-                                            when {
-                                                state.error != null && state.activeToolId == tool.id -> R.string.retry
-                                                installed != null -> R.string.setup_reinstall
-                                                else -> R.string.setup_install
-                                            },
-                                        ),
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -591,18 +645,18 @@ fun SetupScreen(
                         IconButton(
                             enabled = state.output.isNotBlank(),
                             onClick = { ShareUtils.copyText(context, "sora-toolchain", state.output) },
-                        ) { Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.copy)) }
+                        ) { Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.copy), modifier = Modifier.size(18.dp)) }
                         IconButton(
                             enabled = state.output.isNotBlank(),
                             onClick = { ShareUtils.shareLog(context, "sora-toolchain.txt", state.output) },
-                        ) { Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share)) }
+                        ) { Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share), modifier = Modifier.size(18.dp)) }
                     }
                 }
                 ConsoleLogBox(
                     text = state.output,
                     emptyText = stringResource(R.string.setup_output_empty),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SoraTokens.CardGap))
             }
         }
     }
@@ -660,10 +714,10 @@ fun ToolchainSettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 SoraTopBar(
                     title = stringResource(R.string.toolchain_title),
                     subtitle = stringResource(R.string.toolchain_installed_count, installedList.size, ShareUtils.formatBytes(totalBytes)),
@@ -674,17 +728,13 @@ fun ToolchainSettingsScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(MaterialTheme.shapes.medium)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        }
+                        ExpressiveIconBadge(
+                            icon = Icons.Rounded.Build,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = SoraTokens.IconSize,
+                        )
                         Column(Modifier.weight(1f)) {
                             Text(
                                 stringResource(R.string.setup_installed_summary, installedList.size, catalog.tools.size),
@@ -698,11 +748,15 @@ fun ToolchainSettingsScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Button(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.toolchain_setup_again))
+                    Spacer(Modifier.height(SoraTokens.CardGap))
+                    Button(
+                        onClick = onOpenSetup,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.toolchain_setup_again), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                 }
 
@@ -752,15 +806,12 @@ fun ToolchainSettingsScreen(
                             iconTint = toolAccent(id),
                             showDivider = idx < lsps.lastIndex,
                             trailing = {
-                                OutlinedButton(
+                                CompactOutlinedButton(
+                                    text = stringResource(R.string.toolchain_test_lsp),
+                                    icon = Icons.Rounded.PlayArrow,
                                     enabled = !state.busy && installed != null,
                                     onClick = { Toolchain.testLsp(context, id, settings.fastProot) },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.toolchain_test_lsp))
-                                }
+                                )
                             },
                         )
                     }

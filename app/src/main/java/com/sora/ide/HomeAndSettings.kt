@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -120,7 +121,7 @@ private fun ActionTile(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.height(88.dp),
+        modifier = modifier.heightIn(min = 72.dp),
         shape = MaterialTheme.shapes.large,
         color = if (primary) Color.Transparent else cs.surfaceContainerLow,
         border = BorderStroke(1.dp, if (primary) tint.copy(alpha = 0.45f) else cs.outlineVariant.copy(alpha = 0.55f)),
@@ -128,19 +129,19 @@ private fun ActionTile(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .then(if (primary) Modifier.background(Brush.linearGradient(listOf(cs.primary, cs.tertiary))) else Modifier)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .padding(SoraTokens.CardPadding),
+            verticalArrangement = Arrangement.spacedBy(SoraTokens.RowGap),
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(SoraTokens.IconSize)
                     .clip(CircleShape)
                     .background(if (primary) Color.White.copy(alpha = 0.22f) else tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = if (primary) Color.White else tint, modifier = Modifier.size(19.dp))
+                Icon(icon, contentDescription = null, tint = if (primary) Color.White else tint, modifier = Modifier.size(SoraTokens.IconGlyph))
             }
             Text(
                 title,
@@ -148,6 +149,7 @@ private fun ActionTile(
                 fontWeight = FontWeight.SemiBold,
                 color = if (primary) Color.White else cs.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -231,9 +233,9 @@ fun HomeScreen(
     }
 
     ResponsiveColumn(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             // Branded Header
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SoraBrandMark(size = 46.dp)
@@ -354,7 +356,7 @@ fun HomeScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     onClick = { onOpenProject(recent) },
                 ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         LanguageBadge(recent.language)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(stringResource(R.string.home_continue).uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
@@ -627,8 +629,8 @@ fun SettingsScreen(
         onPauseOrDispose {}
     }
 
-    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(title = stringResource(R.string.settings), onBack = onBack)
 
             HeroGradientCard(contentPadding = PaddingValues(16.dp)) {
@@ -749,8 +751,8 @@ fun AppearanceScreen(settings: AppSettings, onUpdate: ((AppSettings) -> AppSetti
         else -> "#2563EB"
     }
 
-    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(title = stringResource(R.string.appearance_title), onBack = onBack)
 
             // Live mini sora.ide theme & corner mockup card
@@ -939,7 +941,7 @@ fun AppearanceScreen(settings: AppSettings, onUpdate: ((AppSettings) -> AppSetti
                     onReset()
                     Toast.makeText(context, R.string.appearance_reset_confirm, Toast.LENGTH_SHORT).show()
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
             ) { Text(stringResource(R.string.reset_appearance)) }
         }
     }
@@ -960,8 +962,8 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     val warnCount = remember(allEvents) { allEvents.count { it.severity == "warn" } }
     val errorCount = remember(allEvents) { allEvents.count { it.severity == "error" } }
     val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
-    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(title = stringResource(R.string.diagnostics_title), onBack = onBack, actions = {
                 IconButton(onClick = { ShareUtils.copyText(context, "sora-diagnostics", NativeCore.exportDiagnostics()) }) { Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy)) }
                 IconButton(onClick = { ShareUtils.shareLog(context, "sora-diagnostics.txt", NativeCore.exportDiagnostics()) }) { Icon(Icons.Rounded.Share, stringResource(R.string.share)) }
@@ -1076,8 +1078,8 @@ fun AboutScreen(initInfo: InitResult, onBack: () -> Unit) {
         }
     }
 
-    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(title = stringResource(R.string.about_title), onBack = onBack)
 
             // Centered Expressive Hero Card
@@ -1219,7 +1221,7 @@ fun AboutScreen(initInfo: InitResult, onBack: () -> Unit) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
                             modifier = Modifier

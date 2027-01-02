@@ -105,7 +105,7 @@ fun AgentVisualViewerScreen(
                     "diagram" -> NativeDiagramCanvas(json)
                     "design" -> NativeDesignBoard(json)
                     "ui" -> NativeUiShowcase(json)
-                    else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+                    else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding)) {
                         ConsoleLogBox(text = json.optString("content", visual.payloadJson), emptyText = "")
                     }
                 }
@@ -127,7 +127,7 @@ private fun NativeDiagramCanvas(json: JSONObject) {
             Triple(o.optString("id", "n$i"), o.optString("label", "Node ${i + 1}"), i)
         }
     }
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(SoraTokens.ScreenPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Canvas(Modifier.fillMaxWidth().weight(1f)) {
             val cols = if (nodes.size <= 2) nodes.size.coerceAtLeast(1) else 2
             val rows = (nodes.size + cols - 1) / cols
@@ -167,7 +167,7 @@ private fun NativeDiagramCanvas(json: JSONObject) {
 private fun NativeDesignBoard(json: JSONObject) {
     val paletteArr = json.optJSONArray("palette") ?: JSONArray()
     val screensArr = json.optJSONArray("screens") ?: JSONArray()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding), verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
         if (paletteArr.length() > 0) {
             Text("Color Tokens", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -210,7 +210,7 @@ private fun NativeDesignBoard(json: JSONObject) {
 @Composable
 private fun NativeUiShowcase(json: JSONObject) {
     val compsArr = json.optJSONArray("components") ?: JSONArray()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SoraTokens.ScreenPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (i in 0 until compsArr.length()) {
             val c = compsArr.optJSONObject(i) ?: continue
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {

@@ -87,9 +87,9 @@ fun AgentReviewScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(
                 title = stringResource(R.string.agent_review_title),
                 subtitle = "${changes.size} file(s)",

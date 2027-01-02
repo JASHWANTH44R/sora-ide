@@ -216,9 +216,9 @@ fun AgentLibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(SoraTokens.ScreenPadding),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
             SoraTopBar(
                 title = stringResource(R.string.agent_library_title),
                 subtitle = stringResource(R.string.agent_library_desc),
