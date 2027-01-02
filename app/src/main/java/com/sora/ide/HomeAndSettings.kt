@@ -166,7 +166,7 @@ fun HomeScreen(
     val linux by Linux.state.collectAsStateWithLifecycle()
     val toolchain by Toolchain.state.collectAsStateWithLifecycle()
     val caps = initInfo.capabilities
-    var diagCount by remember { mutableStateOf(NativeCore.diagnosticsList("all").size) }
+    var diagCount by remember { androidx.compose.runtime.mutableIntStateOf(NativeCore.diagnosticsList("all").size) }
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("all") }
     var sort by remember { mutableStateOf("recent") }

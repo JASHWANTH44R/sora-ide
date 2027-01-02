@@ -156,7 +156,7 @@ fun EditorSettingsScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "${settings.fontFamily.uppercase()} • ${settings.fontSizeSp}sp • ${String.format("%.2f", settings.lineHeight)}×",
+                                "${settings.fontFamily.uppercase()} • ${settings.fontSizeSp}sp • ${String.format(java.util.Locale.US, "%.2f", settings.lineHeight)}×",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = previewPal.keyword,
                             )
@@ -331,11 +331,11 @@ fun EditorSettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Rounded.FormatLineSpacing, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Text(
-                                    stringResource(R.string.ed_line_height, String.format("%.2f", settings.lineHeight)),
+                                    stringResource(R.string.ed_line_height, String.format(java.util.Locale.US, "%.2f", settings.lineHeight)),
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                             }
-                            StatusChip("${String.format("%.2f", settings.lineHeight)}×", StatusTone.Neutral)
+                            StatusChip("${String.format(java.util.Locale.US, "%.2f", settings.lineHeight)}×", StatusTone.Neutral)
                         }
                         Slider(
                             value = settings.lineHeight,

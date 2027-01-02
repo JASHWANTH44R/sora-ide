@@ -81,7 +81,7 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
-private fun formatElapsedSec(ms: Long): String = String.format("%.1f", ms / 1000.0)
+private fun formatElapsedSec(ms: Long): String = String.format(java.util.Locale.US, "%.1f", ms / 1000.0)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -111,7 +111,7 @@ fun AgentChatScreen(
     var agentSettings by remember { mutableStateOf(AgentSettings()) }
     var session by remember { mutableStateOf<AgentSession?>(null) }
     var sessions by remember { mutableStateOf<List<AgentSessionSummary>>(emptyList()) }
-    var changeCount by remember { mutableStateOf(0) }
+    var changeCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var inputText by remember { mutableStateOf("") }
     var attachments by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) } // path to label
     var showHistory by remember { mutableStateOf(false) }

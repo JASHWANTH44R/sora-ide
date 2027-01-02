@@ -182,7 +182,7 @@ fun PreviewScreen(
                         )
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(stringResource(R.string.p7_preview_font_scale, String.format("%.1f", fontScale)), style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.p7_preview_font_scale, String.format(java.util.Locale.US, "%.1f", fontScale)), style = MaterialTheme.typography.labelSmall)
                         Slider(value = fontScale, onValueChange = { fontScale = it }, valueRange = 0.8f..1.5f, modifier = Modifier.weight(1f))
                         Text(stringResource(R.string.p7_preview_zoom, (zoom * 100).roundToInt()), style = MaterialTheme.typography.labelSmall)
                         Slider(value = zoom, onValueChange = { zoom = it }, valueRange = 0.45f..1.5f, modifier = Modifier.weight(1f))
