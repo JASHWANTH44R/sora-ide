@@ -88,7 +88,7 @@
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_diagnostics_desc">Recent events, recovery hints, secret-redacted logs.</string>
     <string name="settings_about">About sora.ide</string>
-    <string name="settings_about_desc">App version, Rust core, Android info, ABI support, and credits.</string>
+    <string name="settings_about_desc">App version, Rust core, Android info, ABI support, and developer info.</string>
     <string name="settings_permissions">Permissions</string>
     <string name="settings_permissions_desc">Review or re-grant required Android permissions.</string>
     <string name="settings_onboarding">Replay onboarding</string>
@@ -204,8 +204,16 @@
     <string name="about_core_version">Rust core version</string>
     <string name="about_android_version">Android version</string>
     <string name="about_abi">Device ABI</string>
-    <string name="about_credits_title">Credits</string>
-    <string name="about_credits_body">Built by the sora.ide project (JASHWANTH44R) with a Rust native core engine and a Jetpack Compose Material 3 Android shell.</string>
+    <string name="about_developer_title">Developer</string>
+    <string name="about_developer_name">AREPALLY JASHWANTH</string>
+    <string name="about_developer_role">Creator of sora.ide</string>
+    <string name="about_github_title">GitHub</string>
+    <string name="about_github_subtitle">github.com/AREPALLYJASHWANTH</string>
+    <string name="about_github_url">https://github.com/AREPALLYJASHWANTH</string>
+    <string name="about_youtube_title">YouTube</string>
+    <string name="about_youtube_subtitle">Infinity Code Lab (@InfinityCodeLabOfficial)</string>
+    <string name="about_youtube_url">https://www.youtube.com/@InfinityCodeLabOfficial</string>
+    <string name="about_open_link_error">Could not open link on this device.</string>
 
     <!-- Phase 3: Setup & Toolchain -->
     <string name="home_open_setup">Toolchain setup</string>

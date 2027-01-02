@@ -1,5 +1,7 @@
 package com.sora.ide
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -26,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -40,6 +43,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -599,7 +603,23 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
 
 @Composable
 fun AboutScreen(initInfo: InitResult, onBack: () -> Unit) {
+    val context = LocalContext.current
     val caps = initInfo.capabilities
+    val githubUrl = stringResource(R.string.about_github_url)
+    val youtubeUrl = stringResource(R.string.about_youtube_url)
+    val linkError = stringResource(R.string.about_open_link_error)
+
+    fun openExternalUrl(url: String) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            Toast.makeText(context, linkError, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     ResponsiveColumn(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SoraTopBar(title = stringResource(R.string.about_title), onBack = onBack)
@@ -624,8 +644,33 @@ fun AboutScreen(initInfo: InitResult, onBack: () -> Unit) {
                 SegmentedRow(stringResource(R.string.about_android_version), "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                 SegmentedRow(stringResource(R.string.about_abi), caps?.summary ?: Build.SUPPORTED_ABIS.joinToString(", "), showDivider = false)
             }
-            SectionHeader(stringResource(R.string.about_credits_title))
-            SegmentedCard(contentPadding = PaddingValues(16.dp)) { Text(stringResource(R.string.about_credits_body), style = MaterialTheme.typography.bodyMedium) }
+
+            SectionHeader(stringResource(R.string.about_developer_title))
+            SegmentedCard {
+                SegmentedRow(
+                    title = stringResource(R.string.about_developer_name),
+                    subtitle = stringResource(R.string.about_developer_role),
+                    icon = Icons.Rounded.Person,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                )
+                SegmentedRow(
+                    title = stringResource(R.string.about_github_title),
+                    subtitle = stringResource(R.string.about_github_subtitle),
+                    icon = Icons.Rounded.Code,
+                    iconTint = Color(0xFF475569),
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    onClick = { openExternalUrl(githubUrl) },
+                )
+                SegmentedRow(
+                    title = stringResource(R.string.about_youtube_title),
+                    subtitle = stringResource(R.string.about_youtube_subtitle),
+                    icon = Icons.Rounded.PlayArrow,
+                    iconTint = Color(0xFFDC2626),
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    showDivider = false,
+                    onClick = { openExternalUrl(youtubeUrl) },
+                )
+            }
         }
     }
 }

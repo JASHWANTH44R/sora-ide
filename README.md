@@ -136,6 +136,12 @@ Still requiring verification on a **real `arm64-v8a` Android device** (and `arme
 - Android Keystore `SecretStore` encryption, live `git push` with PAT, and live `AppLogReceiver` broadcasts
 - `WebView` sandboxing, `OpenDocument` SVG/image picking, live Maven update checks, PRoot LSP process lifecycle, hardware pinch-zoom, rotation, and large-text layout checks
 
+## Developer
+
+- **Name:** AREPALLY JASHWANTH
+- **GitHub:** [github.com/AREPALLYJASHWANTH](https://github.com/AREPALLYJASHWANTH)
+- **YouTube:** [Infinity Code Lab (@InfinityCodeLabOfficial)](https://www.youtube.com/@InfinityCodeLabOfficial)
+
 ## License
 
 `rust/sora-core` is licensed under Apache-2.0. Check third-party dependency licenses (`sora-editor`, Termux terminal libraries, PRoot) before redistributing builds.
