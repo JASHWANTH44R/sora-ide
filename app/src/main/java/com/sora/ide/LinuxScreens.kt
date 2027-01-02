@@ -1,6 +1,7 @@
 package com.sora.ide
 
 import android.graphics.Color as AndroidColor
+import android.os.StatFs
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,22 +24,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,6 +88,9 @@ fun LinuxScreen(
     val state by Linux.state.collectAsStateWithLifecycle()
     val palettes = remember { NativeCore.terminalPalettes() }
     var confirmReinstall by remember { mutableStateOf(false) }
+    val freeBytes = remember(state.ready, state.busy) {
+        runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(0L)
+    }
 
     LaunchedEffect(Unit) { Linux.refresh() }
 
@@ -203,8 +212,29 @@ fun LinuxScreen(
                         StatusChip(statusChip, tone)
                     }
 
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StatusChip(capabilities?.ubuntuArch ?: "arm64", StatusTone.Info)
+                        if (freeBytes > 0L) {
+                            StatusChip(
+                                stringResource(R.string.setup_free_space, ShareUtils.formatBytes(freeBytes)),
+                                if (freeBytes < 1_500_000_000L) StatusTone.Warning else StatusTone.Neutral,
+                            )
+                        }
+                        if (state.checks.isNotEmpty()) {
+                            val passCnt = state.checks.count { it.passed }
+                            StatusChip(
+                                stringResource(R.string.linux_checks_passed, passCnt, state.checks.size),
+                                if (passCnt == state.checks.size) StatusTone.Success else StatusTone.Warning,
+                            )
+                        }
+                    }
+
                     state.installedArchive?.let { archive ->
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
@@ -347,7 +377,20 @@ fun LinuxScreen(
                 }
 
                 // Self-test checks
-                SectionHeader(stringResource(R.string.linux_selftest_title))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SectionHeader(stringResource(R.string.linux_selftest_title))
+                    if (state.checks.isNotEmpty()) {
+                        val passed = state.checks.count { it.passed }
+                        StatusChip(
+                            stringResource(R.string.linux_checks_passed, passed, state.checks.size),
+                            if (passed == state.checks.size) StatusTone.Success else StatusTone.Warning,
+                        )
+                    }
+                }
                 if (state.checks.isEmpty()) {
                     EmptyStateCard(
                         icon = Icons.Rounded.VerifiedUser,
@@ -377,8 +420,21 @@ fun LinuxScreen(
                 }
 
                 // Network check report
-                SectionHeader(stringResource(R.string.linux_network_title))
                 val net = state.networkReport
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SectionHeader(stringResource(R.string.linux_network_title))
+                    if (net != null && net.items.isNotEmpty()) {
+                        val okItems = net.items.filter { it.ok && it.latencyMs > 0L }
+                        if (okItems.isNotEmpty()) {
+                            val avg = okItems.map { it.latencyMs }.average().roundToInt()
+                            StatusChip(stringResource(R.string.linux_avg_latency, avg), StatusTone.Info)
+                        }
+                    }
+                }
                 if (net == null) {
                     EmptyStateCard(
                         icon = Icons.Rounded.Public,
@@ -407,61 +463,50 @@ fun LinuxScreen(
                     }
                 }
 
-                // Terminal & PRoot options
-                SectionHeader(stringResource(R.string.linux_options_title))
+                // PRoot & Build Speed
+                SectionHeader(stringResource(R.string.linux_section_speed))
                 SegmentedCard {
                     SegmentedRow(
                         title = stringResource(R.string.fast_proot),
                         subtitle = stringResource(R.string.fast_proot_desc),
                         icon = Icons.Rounded.Bolt,
                         iconTint = Color(0xFFD97706),
-                        trailing = {
-                            Switch(
-                                checked = settings.fastProot,
-                                onCheckedChange = { v -> onUpdateSettings { it.copy(fastProot = v) } },
-                            )
-                        },
+                        trailing = { Switch(settings.fastProot, { v -> onUpdateSettings { it.copy(fastProot = v) } }) },
                     )
                     SegmentedRow(
                         title = stringResource(R.string.speed_warmup),
                         subtitle = stringResource(R.string.speed_warmup_desc),
-                        trailing = {
-                            Switch(
-                                checked = settings.gradleWarmup,
-                                onCheckedChange = { v -> onUpdateSettings { it.copy(gradleWarmup = v) } },
-                            )
-                        },
+                        icon = Icons.Rounded.Speed,
+                        iconTint = Color(0xFF2563EB),
+                        trailing = { Switch(settings.gradleWarmup, { v -> onUpdateSettings { it.copy(gradleWarmup = v) } }) },
                     )
                     SegmentedRow(
                         title = stringResource(R.string.speed_config_cache),
                         subtitle = stringResource(R.string.speed_config_cache_desc),
-                        trailing = {
-                            Switch(
-                                checked = settings.gradleConfigCache,
-                                onCheckedChange = { v -> onUpdateSettings { it.copy(gradleConfigCache = v) } },
-                            )
-                        },
+                        icon = Icons.Rounded.Cached,
+                        iconTint = Color(0xFF0F766E),
+                        trailing = { Switch(settings.gradleConfigCache, { v -> onUpdateSettings { it.copy(gradleConfigCache = v) } }) },
                     )
                     SegmentedRow(
                         title = stringResource(R.string.speed_skip_lint),
                         subtitle = stringResource(R.string.speed_skip_lint_desc),
-                        trailing = {
-                            Switch(
-                                checked = settings.skipReleaseLint,
-                                onCheckedChange = { v -> onUpdateSettings { it.copy(skipReleaseLint = v) } },
-                            )
-                        },
+                        icon = Icons.Rounded.CheckCircle,
+                        iconTint = Color(0xFF16A34A),
+                        trailing = { Switch(settings.skipReleaseLint, { v -> onUpdateSettings { it.copy(skipReleaseLint = v) } }) },
                     )
                     SegmentedRow(
                         title = stringResource(R.string.speed_kotlin_inproc),
                         subtitle = stringResource(R.string.speed_kotlin_inproc_desc),
-                        trailing = {
-                            Switch(
-                                checked = settings.kotlinInProcess,
-                                onCheckedChange = { v -> onUpdateSettings { it.copy(kotlinInProcess = v) } },
-                            )
-                        },
+                        icon = Icons.Rounded.Memory,
+                        iconTint = Color(0xFF7C3AED),
+                        showDivider = false,
+                        trailing = { Switch(settings.kotlinInProcess, { v -> onUpdateSettings { it.copy(kotlinInProcess = v) } }) },
                     )
+                }
+
+                // Terminal Style
+                SectionHeader(stringResource(R.string.linux_section_terminal_style))
+                SegmentedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -472,18 +517,19 @@ fun LinuxScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(
-                                    Icons.Rounded.TextFields,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                Icon(Icons.Rounded.TextFields, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                 Text(stringResource(R.string.terminal_font_size), style = MaterialTheme.typography.titleSmall)
                             }
-                            StatusChip(
-                                text = stringResource(R.string.terminal_font_value, settings.terminalFontSp),
-                                tone = StatusTone.Info,
-                            )
+                            StatusChip(stringResource(R.string.terminal_font_value, settings.terminalFontSp), StatusTone.Info)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(12, 14, 16, 18).forEach { spVal ->
+                                FilterChip(
+                                    selected = settings.terminalFontSp == spVal,
+                                    onClick = { onUpdateSettings { it.copy(terminalFontSp = spVal) } },
+                                    label = { Text("${spVal}sp") },
+                                )
+                            }
                         }
                         Slider(
                             value = settings.terminalFontSp.toFloat(),
@@ -501,12 +547,7 @@ fun LinuxScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Icon(
-                                Icons.Rounded.Palette,
-                                contentDescription = null,
-                                tint = Color(0xFF7C3AED),
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Icon(Icons.Rounded.Palette, null, tint = Color(0xFF7C3AED), modifier = Modifier.size(20.dp))
                             Text(stringResource(R.string.terminal_colours), style = MaterialTheme.typography.titleSmall)
                         }
                         Row(
@@ -545,7 +586,7 @@ fun LinuxScreen(
                                 }
                             }
                         }
-                        // Live terminal palette preview
+                        // Live multi-line terminal preview
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.medium,
@@ -559,8 +600,20 @@ fun LinuxScreen(
                                 Text(
                                     stringResource(R.string.linux_palette_preview).uppercase(),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = previewFg.copy(alpha = 0.6f),
+                                    color = previewFg.copy(alpha = 0.55f),
                                     letterSpacing = 0.8.sp,
+                                )
+                                Text(
+                                    "$ ${stringResource(R.string.linux_preview_cmd)}",
+                                    color = previewCursor,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = settings.terminalFontSp.coerceIn(11, 18).sp,
+                                )
+                                Text(
+                                    stringResource(R.string.linux_preview_out),
+                                    color = previewFg.copy(alpha = 0.85f),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = (settings.terminalFontSp.coerceIn(11, 18) - 1).sp,
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(

@@ -710,4 +710,62 @@
     <string name="p7_drawer_quick_deps">Deps</string>
     <string name="p7_drawer_quick_module">+ Module</string>
     <string name="p7_drawer_quick_replace">Replace</string>
+
+    <!-- Enhanced Recent Projects, Linux, Setup, Editor Settings & Appearance -->
+    <string name="home_projects_count">%1$d project(s)</string>
+    <string name="home_no_match_title">No matching projects</string>
+    <string name="home_no_match_body">Try another search query or clear the active filter.</string>
+    <string name="home_clear_filters">Clear filters</string>
+    <string name="home_menu_copy_path">Copy path</string>
+    <string name="home_path_copied">Project path copied</string>
+    <string name="home_tabs_open">%1$d tab(s)</string>
+    <string name="home_just_now">Just now</string>
+    <string name="home_mins_ago">%1$dm ago</string>
+    <string name="home_hours_ago">%1$dh ago</string>
+    <string name="home_days_ago">%1$dd ago</string>
+    <string name="home_sort_label">Sort</string>
+
+    <string name="linux_storage_free">Free storage</string>
+    <string name="linux_checks_passed">%1$d/%2$d passed</string>
+    <string name="linux_avg_latency">avg %1$d ms</string>
+    <string name="linux_section_speed">PRoot &amp; build speed</string>
+    <string name="linux_section_terminal_style">Terminal style</string>
+    <string name="linux_preview_cmd">gradle --version</string>
+    <string name="linux_preview_out">Gradle 8.13 • JVM 21 • aarch64</string>
+
+    <string name="setup_filter_all">All</string>
+    <string name="setup_filter_build">Build</string>
+    <string name="setup_filter_sdk">Android SDK</string>
+    <string name="setup_filter_native">Native</string>
+    <string name="setup_filter_lsp">LSP</string>
+    <string name="setup_free_space">Free: %1$s</string>
+    <string name="setup_low_space">Low storage (%1$s free)</string>
+    <string name="setup_skip_optional">Skip optional</string>
+    <string name="setup_restore_optional">Include all</string>
+    <string name="setup_versions_count">%1$d versions</string>
+
+    <string name="ed_preview_title">Live editor preview</string>
+    <string name="ed_group_display">Display &amp; guides</string>
+    <string name="ed_group_editing">Editing &amp; intelligence</string>
+    <string name="ed_preset_compact">Compact</string>
+    <string name="ed_preset_balanced">Balanced</string>
+    <string name="ed_preset_comfort">Comfort</string>
+    <string name="ed_action_count">%1$d enabled</string>
+    <string name="ed_action_reset">Select all</string>
+    <string name="ed_ligatures_desc">Combine operators like !=, ==, and -&gt;.</string>
+    <string name="ed_word_wrap_desc">Wrap long lines to fit the phone screen.</string>
+    <string name="ed_pin_lines_desc">Keep line numbers visible while scrolling horizontally.</string>
+    <string name="ed_pinch_zoom_desc">Zoom code text size using two fingers.</string>
+    <string name="ed_indent_guides_desc">Show vertical block lines for indentation levels.</string>
+    <string name="ed_whitespace_desc">Render spaces and tabs as subtle markers.</string>
+    <string name="ed_current_line_desc">Tint the line where your cursor is placed.</string>
+    <string name="ed_brackets_desc">Highlight matching (), {}, and [] pairs.</string>
+
+    <string name="appearance_preview_btn">Primary</string>
+    <string name="appearance_preview_outline">Secondary</string>
+    <string name="appearance_preview_badge">Ready</string>
+    <string name="appearance_apk_preview_compact">Single-row quick actions</string>
+    <string name="appearance_apk_preview_detail">Size, time, SHA-256 &amp; signatures</string>
+    <string name="appearance_apk_preview_hero">Large celebration card with actions</string>
+    <string name="appearance_reset_confirm">Appearance reset to defaults</string>
 </resources>
