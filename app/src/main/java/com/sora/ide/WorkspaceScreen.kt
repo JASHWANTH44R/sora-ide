@@ -40,14 +40,17 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +59,9 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -87,7 +92,9 @@ import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.EditorSearcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private class OpenBuffer(
@@ -102,16 +109,23 @@ private class OpenBuffer(
     var dirty: Boolean = false,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspaceScreen(
     project: ProjectRecord,
     appSettings: AppSettings,
     editorSettings: EditorSettings,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onUpdateEditorSettings: ((EditorSettings) -> EditorSettings) -> Unit = {},
     onBack: () -> Unit,
     onOpenEditorSettings: () -> Unit,
     onOpenFileManager: (String) -> Unit,
     onOpenTerminal: () -> Unit,
+    onOpenSigning: () -> Unit = {},
+    onOpenPreview: (filePath: String, content: String) -> Unit = { _, _ -> },
+    onOpenDependencies: () -> Unit = {},
+    externalJumpLine: Int? = null,
+    onConsumeExternalJump: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -130,7 +144,23 @@ fun WorkspaceScreen(
     var buildPanelHeight by remember { mutableStateOf(220.dp) }
     var pendingJump by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
 
-    LaunchedEffect(Unit) { BuildController.refresh() }
+    // Phase 7 sheets & LSP state
+    var showSearchReplace by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showResources by remember { mutableStateOf(false) }
+    var showAddModule by remember { mutableStateOf(false) }
+    var showOutline by remember { mutableStateOf(false) }
+    var showColors by remember { mutableStateOf(false) }
+    var showSnippets by remember { mutableStateOf(false) }
+    var lspStatus by remember { mutableStateOf(LspStatus()) }
+    var lspCompletions by remember { mutableStateOf<List<LspCompletionItem>?>(null) }
+    var showLspRename by remember { mutableStateOf(false) }
+    var nextErrCursor by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        BuildController.refresh()
+        lspStatus = withContext(Dispatchers.IO) { NativeCore.lspStatus() }
+    }
 
     val tabs = remember(project.id) { mutableStateListOf<OpenBuffer>() }
     var activePath by remember(project.id) { mutableStateOf<String?>(null) }
@@ -140,7 +170,9 @@ fun WorkspaceScreen(
     var dirtyTick by remember { mutableIntStateOf(0) }
     var suppressChange by remember { mutableStateOf(false) }
 
-    // Drawer file tree state
+    // Drawer file tree, search & git state
+    var drawerTab by remember { mutableIntStateOf(0) } // 0=Files, 1=Search, 2=Git
+    var gitStatus by remember(project.id) { mutableStateOf(GitStatusReport()) }
     var treeDir by remember(project.id) { mutableStateOf(project.path) }
     var treeEntries by remember { mutableStateOf<List<FsEntry>>(emptyList()) }
     var treeError by remember { mutableStateOf<String?>(null) }
@@ -166,6 +198,13 @@ fun WorkspaceScreen(
         NativeCore.fsList(treeDir, "", "name", true)
             .onSuccess { treeEntries = it; treeError = null }
             .onFailure { treeError = it.message }
+    }
+
+    fun refreshGit() {
+        scope.launch(Dispatchers.IO) {
+            val st = NativeCore.gitStatus(project.path, appSettings.fastProot)
+            withContext(Dispatchers.Main) { gitStatus = st }
+        }
     }
 
     fun openFile(path: String) {
@@ -201,6 +240,7 @@ fun WorkspaceScreen(
                 buf.savedSha256 = writeRes.newSha256.orEmpty()
                 buf.dirty = false
                 dirtyTick++
+                refreshGit()
                 Toast.makeText(context, context.getString(R.string.ws_saved), Toast.LENGTH_SHORT).show()
             }
             writeRes.conflict != null -> conflictState = buf to writeRes
@@ -222,10 +262,34 @@ fun WorkspaceScreen(
 
     LaunchedEffect(project.id) {
         reloadTree()
+        refreshGit()
         project.openTabs.filter { File(it).isFile }.forEach { openFile(it) }
         project.activeTab?.takeIf { File(it).isFile }?.let { activePath = it }
     }
     LaunchedEffect(treeDir) { reloadTree() }
+    LaunchedEffect(drawerState.isOpen) {
+        if (drawerState.isOpen) refreshGit()
+    }
+    LaunchedEffect(externalJumpLine, activePath) {
+        val ln = externalJumpLine ?: return@LaunchedEffect
+        val cur = activePath ?: return@LaunchedEffect
+        val zero = (ln - 1).coerceAtLeast(0)
+        pendingJump = Triple(cur, zero, 0)
+        editorRef?.let { ed ->
+            val safeLine = zero.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+            ed.setSelection(safeLine, 0)
+            ed.ensureSelectionVisible()
+            pendingJump = null
+        }
+        onConsumeExternalJump()
+    }
+    LaunchedEffect(activePath, editorSettings.lspEnabled, lspStatus.running) {
+        val buf = tabs.find { it.path == activePath } ?: return@LaunchedEffect
+        if (editorSettings.lspEnabled && lspStatus.running && !buf.isBinary && !buf.isImage && !buf.isTooLarge) {
+            val st = withContext(Dispatchers.IO) { NativeCore.lspSyncDoc(buf.path, buf.languageId, buf.content) }
+            lspStatus = st
+        }
+    }
 
     // Conflict resolution dialog
     conflictState?.let { (buf, writeRes) ->
@@ -344,110 +408,217 @@ fun WorkspaceScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        IconButton(onClick = { scope.launch { drawerState.close() }; onOpenSigning() }) {
+                            Icon(Icons.Rounded.Security, contentDescription = stringResource(R.string.drawer_signing))
+                        }
                         IconButton(onClick = { onOpenTerminal() }) {
                             Icon(Icons.Rounded.Terminal, contentDescription = stringResource(R.string.fm_open_terminal))
                         }
                     }
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(enabled = treeDir != project.path, onClick = {
-                            File(treeDir).parentFile?.absolutePath?.takeIf { it.startsWith(project.path) }?.let { treeDir = it }
-                        }) { Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.fm_up)) }
-                        IconButton(onClick = {
-                            treeDialog = Triple(context.getString(R.string.fm_new_file), "") { name ->
-                                NativeCore.fsCreateFile(treeDir, name).onSuccess { openFile(it) }.onFailure { treeError = it.message }
-                                reloadTree()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(
+                            R.string.p7_drawer_quick_replace to { showSearchReplace = true },
+                            R.string.p7_drawer_quick_history to { showHistory = true },
+                            R.string.p7_drawer_quick_resources to { showResources = true },
+                            R.string.p7_drawer_quick_deps to { onOpenDependencies() },
+                            R.string.p7_drawer_quick_module to { showAddModule = true },
+                        ).forEach { (labelRes, action) ->
+                            Surface(
+                                shape = CircleShape,
+                                color = cs.surfaceContainerHigh,
+                                onClick = { scope.launch { drawerState.close() }; action() },
+                            ) {
+                                Text(
+                                    stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
                             }
-                        }) { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = stringResource(R.string.fm_new_file)) }
-                        IconButton(onClick = {
-                            treeDialog = Triple(context.getString(R.string.fm_new_folder), "") { name ->
-                                NativeCore.fsCreateDir(treeDir, name).onFailure { treeError = it.message }
-                                reloadTree()
-                            }
-                        }) { Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.fm_new_folder)) }
-                        IconButton(onClick = { fileImporter.launch(arrayOf("*/*")) }) {
-                            Icon(Icons.Rounded.UploadFile, contentDescription = stringResource(R.string.fm_import_here))
                         }
                     }
-                    treeClipboard?.let { (src, isMove) ->
-                        OutlinedButton(onClick = {
-                            val r = if (isMove) NativeCore.fsMove(src, treeDir) else NativeCore.fsCopy(src, treeDir)
-                            r.onFailure { treeError = it.message }
-                            treeClipboard = null
-                            reloadTree()
-                        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.fm_paste)) }
-                    }
-                    treeError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.error) }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerHigh,
-                    ) {
-                        Text(
-                            treeDir.removePrefix(project.path).ifBlank { "/" },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    PrimaryTabRow(selectedTabIndex = drawerTab) {
+                        Tab(
+                            selected = drawerTab == 0,
+                            onClick = { drawerTab = 0 },
+                            text = { Text(stringResource(R.string.drawer_tab_files), maxLines = 1) },
+                        )
+                        Tab(
+                            selected = drawerTab == 1,
+                            onClick = { drawerTab = 1 },
+                            text = { Text(stringResource(R.string.drawer_tab_search), maxLines = 1) },
+                        )
+                        Tab(
+                            selected = drawerTab == 2,
+                            onClick = { drawerTab = 2; refreshGit() },
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(stringResource(R.string.drawer_tab_git), maxLines = 1)
+                                    if (gitStatus.changes.isNotEmpty()) {
+                                        Badge { Text(gitStatus.changes.size.toString()) }
+                                    }
+                                }
+                            },
                         )
                     }
-                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        treeEntries.forEach { entry ->
-                            var menu by remember { mutableStateOf(false) }
-                            val (icon, tint) = fileEntryStyle(entry)
-                            val isActiveFile = entry.path == activePath
+                    when (drawerTab) {
+                        1 -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                            DrawerSearchTab(
+                                project = project,
+                                onJumpToHit = { fullPath, line ->
+                                    openFile(fullPath)
+                                    val zeroLine = (line - 1).coerceAtLeast(0)
+                                    pendingJump = Triple(fullPath, zeroLine, 0)
+                                    if (activePath == fullPath) {
+                                        editorRef?.let { ed ->
+                                            val safeLine = zeroLine.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                                            ed.setSelection(safeLine, 0)
+                                            ed.ensureSelectionVisible()
+                                            pendingJump = null
+                                        }
+                                    }
+                                    scope.launch { drawerState.close() }
+                                },
+                            )
+                        }
+                        2 -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                            DrawerGitTab(
+                                project = project,
+                                fastProot = appSettings.fastProot,
+                                status = gitStatus,
+                                onStatusChanged = { gitStatus = it },
+                                onRefresh = ::refreshGit,
+                                onFileReverted = { revertedPath ->
+                                    reloadTree()
+                                    val open = tabs.find { it.path == revertedPath }
+                                    if (open != null) {
+                                        if (File(revertedPath).isFile) {
+                                            val fresh = NativeCore.fileRead(revertedPath)
+                                            if (fresh.ok) {
+                                                open.content = fresh.content
+                                                open.savedSha256 = fresh.sha256
+                                                open.dirty = false
+                                                dirtyTick++
+                                                if (activePath == revertedPath) {
+                                                    suppressChange = true
+                                                    editorRef?.setText(fresh.content)
+                                                    suppressChange = false
+                                                }
+                                            }
+                                        } else {
+                                            tabs.remove(open)
+                                            if (activePath == revertedPath) activePath = tabs.lastOrNull()?.path
+                                            persistTabs()
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        else -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(enabled = treeDir != project.path, onClick = {
+                                    File(treeDir).parentFile?.absolutePath?.takeIf { it.startsWith(project.path) }?.let { treeDir = it }
+                                }) { Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.fm_up)) }
+                                IconButton(onClick = {
+                                    treeDialog = Triple(context.getString(R.string.fm_new_file), "") { name ->
+                                        NativeCore.fsCreateFile(treeDir, name).onSuccess { openFile(it) }.onFailure { treeError = it.message }
+                                        reloadTree()
+                                    }
+                                }) { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = stringResource(R.string.fm_new_file)) }
+                                IconButton(onClick = {
+                                    treeDialog = Triple(context.getString(R.string.fm_new_folder), "") { name ->
+                                        NativeCore.fsCreateDir(treeDir, name).onFailure { treeError = it.message }
+                                        reloadTree()
+                                    }
+                                }) { Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.fm_new_folder)) }
+                                IconButton(onClick = { fileImporter.launch(arrayOf("*/*")) }) {
+                                    Icon(Icons.Rounded.UploadFile, contentDescription = stringResource(R.string.fm_import_here))
+                                }
+                            }
+                            treeClipboard?.let { (src, isMove) ->
+                                OutlinedButton(onClick = {
+                                    val r = if (isMove) NativeCore.fsMove(src, treeDir) else NativeCore.fsCopy(src, treeDir)
+                                    r.onFailure { treeError = it.message }
+                                    treeClipboard = null
+                                    reloadTree()
+                                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.fm_paste)) }
+                            }
+                            treeError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.error) }
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = MaterialTheme.shapes.small,
-                                color = if (isActiveFile) cs.primaryContainer.copy(alpha = 0.5f) else Color.Transparent,
+                                color = cs.surfaceContainerHigh,
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            if (entry.isDir) treeDir = entry.path
-                                            else {
-                                                openFile(entry.path)
-                                                scope.launch { drawerState.close() }
+                                Text(
+                                    treeDir.removePrefix(project.path).ifBlank { "/" },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = cs.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                treeEntries.forEach { entry ->
+                                    var menu by remember { mutableStateOf(false) }
+                                    val (icon, tint) = fileEntryStyle(entry)
+                                    val isActiveFile = entry.path == activePath
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.small,
+                                        color = if (isActiveFile) cs.primaryContainer.copy(alpha = 0.5f) else Color.Transparent,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    if (entry.isDir) treeDir = entry.path
+                                                    else {
+                                                        openFile(entry.path)
+                                                        scope.launch { drawerState.close() }
+                                                    }
+                                                }
+                                                .padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(MaterialTheme.shapes.extraSmall)
+                                                    .background(tint.copy(alpha = 0.14f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                entry.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isActiveFile) FontWeight.SemiBold else FontWeight.Normal,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            IconButton(onClick = { menu = true }, modifier = Modifier.size(30.dp)) {
+                                                Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
+                                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy_path)) }, onClick = { menu = false; ShareUtils.copyText(context, "path", entry.path) })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy)) }, onClick = { menu = false; treeClipboard = entry.path to false })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_move)) }, onClick = { menu = false; treeClipboard = entry.path to true })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_rename)) }, onClick = {
+                                                    menu = false
+                                                    treeDialog = Triple(context.getString(R.string.fm_rename), entry.name) { name ->
+                                                        NativeCore.fsRename(entry.path, name).onFailure { treeError = it.message }
+                                                        reloadTree()
+                                                    }
+                                                })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.home_menu_delete)) }, onClick = { menu = false; treeDeleteTarget = entry })
                                             }
                                         }
-                                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(MaterialTheme.shapes.extraSmall)
-                                            .background(tint.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-                                    }
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        entry.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isActiveFile) FontWeight.SemiBold else FontWeight.Normal,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    IconButton(onClick = { menu = true }, modifier = Modifier.size(30.dp)) {
-                                        Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    }
-                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy_path)) }, onClick = { menu = false; ShareUtils.copyText(context, "path", entry.path) })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy)) }, onClick = { menu = false; treeClipboard = entry.path to false })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_move)) }, onClick = { menu = false; treeClipboard = entry.path to true })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_rename)) }, onClick = {
-                                            menu = false
-                                            treeDialog = Triple(context.getString(R.string.fm_rename), entry.name) { name ->
-                                                NativeCore.fsRename(entry.path, name).onFailure { treeError = it.message }
-                                                reloadTree()
-                                            }
-                                        })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.home_menu_delete)) }, onClick = { menu = false; treeDeleteTarget = entry })
                                     }
                                 }
                             }
@@ -519,6 +690,55 @@ fun WorkspaceScreen(
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.ws_more), modifier = Modifier.size(20.dp))
                     }
                     DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                        activeBuffer?.takeIf { !it.isBinary && !it.isImage && !it.isTooLarge }?.let { buf ->
+                            DropdownMenuItem(text = { Text(stringResource(R.string.p7_preview_title)) }, onClick = {
+                                moreMenuOpen = false
+                                val cur = if (buf.path == activePath) editorRef?.text?.toString() ?: buf.content else buf.content
+                                onOpenPreview(buf.path, cur)
+                            })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.p7_outline_title)) }, onClick = { moreMenuOpen = false; showOutline = true })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.p7_snippets_title)) }, onClick = { moreMenuOpen = false; showSnippets = true })
+                            if (editorSettings.lspEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (lspStatus.running) R.string.p7_lsp_stop else R.string.p7_lsp_start)) },
+                                    onClick = {
+                                        moreMenuOpen = false
+                                        scope.launch(Dispatchers.IO) {
+                                            val st = if (lspStatus.running) {
+                                                Result.success(NativeCore.lspStop())
+                                            } else {
+                                                NativeCore.lspStart(project.path, buf.languageId, appSettings.fastProot)
+                                            }
+                                            withContext(Dispatchers.Main) {
+                                                st.onSuccess {
+                                                    lspStatus = it
+                                                    Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show()
+                                                }.onFailure { err ->
+                                                    Toast.makeText(context, err.message ?: "LSP error", Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                                if (lspStatus.running) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.p7_lsp_complete)) }, onClick = {
+                                        moreMenuOpen = false
+                                        scope.launch(Dispatchers.IO) {
+                                            val list = NativeCore.lspCompletion(buf.path, (cursorLine - 1).coerceAtLeast(0), (cursorCol - 1).coerceAtLeast(0))
+                                            withContext(Dispatchers.Main) { lspCompletions = list }
+                                        }
+                                    })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.p7_lsp_rename)) }, onClick = { moreMenuOpen = false; showLspRename = true })
+                                }
+                            }
+                            HorizontalDivider()
+                        }
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_search_replace)) }, onClick = { moreMenuOpen = false; showSearchReplace = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_history_title)) }, onClick = { moreMenuOpen = false; showHistory = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_resources_title)) }, onClick = { moreMenuOpen = false; showResources = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_deps_title)) }, onClick = { moreMenuOpen = false; onOpenDependencies() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_module_title)) }, onClick = { moreMenuOpen = false; showAddModule = true })
+                        HorizontalDivider()
                         DropdownMenuItem(text = { Text(stringResource(R.string.build_run_task)) }, onClick = { moreMenuOpen = false; showTaskSheet = true })
                         DropdownMenuItem(text = { Text(stringResource(R.string.build_rebuild)) }, onClick = {
                             moreMenuOpen = false
@@ -716,15 +936,88 @@ fun WorkspaceScreen(
                 }
             }
 
+            // Problem strip (Build + LSP diagnostics) with Next error jump
+            val combinedProblems = remember(buildState.problems, lspStatus.diagnostics) {
+                val b = buildState.problems.map { Triple(it.file, it.line, it.severity) }
+                val l = lspStatus.diagnostics.map { Triple(it.file, it.line, it.severity) }
+                b + l
+            }
+            val errCount = combinedProblems.count { it.third == "error" }
+            val warnCount = combinedProblems.count { it.third == "warn" }
+            val fileSwatches = remember(activeBuffer?.path, activeBuffer?.content) {
+                val buf = activeBuffer
+                if (buf == null || buf.isBinary || buf.isImage || buf.isTooLarge) emptyList()
+                else NativeCore.extractColors(buf.content)
+            }
+
             // Status bar + Symbol / Action bar
             if (activeBuffer != null && !activeBuffer.isImage && !activeBuffer.isBinary && !activeBuffer.isTooLarge) {
+                if (errCount > 0 || warnCount > 0) {
+                    Surface(
+                        color = if (errCount > 0) cs.errorContainer.copy(alpha = 0.7f) else Color(0x22F59E0B),
+                        border = BorderStroke(0.5.dp, if (errCount > 0) cs.error.copy(alpha = 0.45f) else Color(0xFFF59E0B)),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.p7_problem_strip, errCount, warnCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (errCount > 0) cs.onErrorContainer else Color(0xFFB45309),
+                            )
+                            Text(
+                                stringResource(R.string.p7_problem_next),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.primary,
+                                modifier = Modifier.clickable {
+                                    val errs = combinedProblems.filter { it.third == "error" }.ifEmpty { combinedProblems }
+                                    if (errs.isNotEmpty()) {
+                                        val pick = errs[nextErrCursor % errs.size]
+                                        nextErrCursor = (nextErrCursor + 1) % errs.size
+                                        val f = File(pick.first)
+                                        if (f.isFile) {
+                                            openFile(f.absolutePath)
+                                            val zl = (pick.second - 1).coerceAtLeast(0)
+                                            pendingJump = Triple(f.absolutePath, zl, 0)
+                                            if (activePath == f.absolutePath) {
+                                                editorRef?.let { ed ->
+                                                    val sl = zl.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                                                    ed.setSelection(sl, 0)
+                                                    ed.ensureSelectionVisible()
+                                                    pendingJump = null
+                                                }
+                                            }
+                                        }
+                                    }
+                                }.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
                 Surface(color = cs.surfaceContainerLow, border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.4f))) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        StatusChip(activeBuffer.languageId.uppercase(), StatusTone.Info)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatusChip(activeBuffer.languageId.uppercase(), StatusTone.Info)
+                            if (fileSwatches.isNotEmpty()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.clickable { showColors = true }.padding(horizontal = 4.dp, vertical = 2.dp),
+                                ) {
+                                    fileSwatches.take(4).forEach { sw ->
+                                        Box(Modifier.size(12.dp).clip(CircleShape).background(Color(sw.argb.toInt())))
+                                    }
+                                }
+                            }
+                        }
                         Text(
                             stringResource(R.string.ws_ln_col, cursorLine, cursorCol),
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
@@ -819,6 +1112,155 @@ fun WorkspaceScreen(
                 BuildController.startBuild(context, project, cmd, rebuild, appSettings)
             },
             onDismiss = { showTaskSheet = false },
+        )
+    }
+
+    if (showSearchReplace) {
+        SearchReplaceSheet(
+            project = project,
+            onApplied = {
+                reloadTree()
+                refreshGit()
+                tabs.toList().forEach { buf ->
+                    if (!buf.isBinary && !buf.isImage && !buf.isTooLarge && File(buf.path).isFile) {
+                        val fresh = NativeCore.fileRead(buf.path)
+                        if (fresh.ok && !buf.dirty) {
+                            buf.content = fresh.content
+                            buf.savedSha256 = fresh.sha256
+                            if (activePath == buf.path) {
+                                suppressChange = true
+                                editorRef?.setText(fresh.content)
+                                suppressChange = false
+                            }
+                        }
+                    }
+                }
+            },
+            onDismiss = { showSearchReplace = false },
+        )
+    }
+
+    if (showHistory) {
+        HistorySheet(
+            project = project,
+            activeFilePath = activePath,
+            onRestored = { fullPath, content, sha ->
+                tabs.find { it.path == fullPath }?.let { b ->
+                    b.content = content
+                    b.savedSha256 = sha
+                    b.dirty = false
+                    dirtyTick++
+                    if (activePath == fullPath) {
+                        suppressChange = true
+                        editorRef?.setText(content)
+                        suppressChange = false
+                    }
+                }
+                refreshGit()
+            },
+            onDismiss = { showHistory = false },
+        )
+    }
+
+    if (showResources) {
+        ResourceToolsSheet(project = project, onDismiss = { showResources = false; reloadTree() })
+    }
+
+    if (showAddModule) {
+        AddModuleSheet(project = project, onCreated = { reloadTree(); refreshGit() }, onDismiss = { showAddModule = false })
+    }
+
+    if (showOutline && activeBuffer != null) {
+        val curText = editorRef?.text?.toString() ?: activeBuffer.content
+        OutlineSheet(
+            content = curText,
+            langId = activeBuffer.languageId,
+            onJumpToLine = { ln ->
+                val zl = (ln - 1).coerceAtLeast(0)
+                editorRef?.let { ed ->
+                    val sl = zl.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                    ed.setSelection(sl, 0)
+                    ed.ensureSelectionVisible()
+                }
+            },
+            onDismiss = { showOutline = false },
+        )
+    }
+
+    if (showColors && activeBuffer != null) {
+        val swatches = remember(activeBuffer.path, activeBuffer.content) { NativeCore.extractColors(activeBuffer.content) }
+        ColorSwatchesSheet(
+            swatches = swatches,
+            onJumpToLine = { ln ->
+                val zl = (ln - 1).coerceAtLeast(0)
+                editorRef?.let { ed ->
+                    val sl = zl.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                    ed.setSelection(sl, 0)
+                    ed.ensureSelectionVisible()
+                }
+            },
+            onDismiss = { showColors = false },
+        )
+    }
+
+    if (showSnippets && activeBuffer != null) {
+        SnippetsSheet(
+            langId = activeBuffer.languageId,
+            customSnippetsJson = editorSettings.customSnippetsJson,
+            onUpdateCustomSnippets = { json -> onUpdateEditorSettings { it.copy(customSnippetsJson = json) } },
+            onInsertSnippet = { body ->
+                val ed = editorRef ?: return@SnippetsSheet
+                val markerIdx = body.indexOf("$0")
+                val clean = if (markerIdx >= 0) body.replace("$0", "") else body
+                val startLine = ed.cursor.leftLine
+                val startCol = ed.cursor.leftColumn
+                ed.commitText(clean)
+                if (markerIdx >= 0) {
+                    val prefix = body.substring(0, markerIdx)
+                    val linesBefore = prefix.count { it == '\n' }
+                    val targetLine = (startLine + linesBefore).coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                    val targetCol = if (linesBefore == 0) startCol + prefix.length else prefix.substringAfterLast('\n').length
+                    ed.setSelection(targetLine, targetCol.coerceIn(0, ed.text.getColumnCount(targetLine)))
+                    ed.ensureSelectionVisible()
+                }
+            },
+            onDismiss = { showSnippets = false },
+        )
+    }
+
+    lspCompletions?.let { items ->
+        LspCompletionDialog(
+            items = items,
+            onPick = { text -> editorRef?.commitText(text) },
+            onDismiss = { lspCompletions = null },
+        )
+    }
+
+    if (showLspRename && activeBuffer != null) {
+        LspRenameDialog(
+            onSubmit = { newName ->
+                scope.launch(Dispatchers.IO) {
+                    val res = NativeCore.lspRename(activeBuffer.path, (cursorLine - 1).coerceAtLeast(0), (cursorCol - 1).coerceAtLeast(0), newName)
+                    withContext(Dispatchers.Main) {
+                        if (res.ok) {
+                            Toast.makeText(context, context.getString(R.string.p7_lsp_renamed, res.filesModified, res.editsApplied), Toast.LENGTH_SHORT).show()
+                            val fresh = NativeCore.fileRead(activeBuffer.path)
+                            if (fresh.ok) {
+                                activeBuffer.content = fresh.content
+                                activeBuffer.savedSha256 = fresh.sha256
+                                activeBuffer.dirty = false
+                                dirtyTick++
+                                suppressChange = true
+                                editorRef?.setText(fresh.content)
+                                suppressChange = false
+                            }
+                        } else {
+                            Toast.makeText(context, res.error ?: "Rename failed", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            },
+            onDismiss = { showLspRename = false },
         )
     }
 

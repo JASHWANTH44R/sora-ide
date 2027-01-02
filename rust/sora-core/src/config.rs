@@ -147,6 +147,10 @@ pub struct EditorConfig {
     pub highlight_brackets: bool,
     pub tab_width: u32,
     pub action_bar_items: Vec<String>,
+    #[serde(default)]
+    pub lsp_enabled: bool,
+    #[serde(default)]
+    pub custom_snippets_json: String,
 }
 
 impl Default for EditorConfig {
@@ -172,6 +176,8 @@ impl Default for EditorConfig {
             .into_iter()
             .map(String::from)
             .collect(),
+            lsp_enabled: false,
+            custom_snippets_json: String::new(),
         }
     }
 }

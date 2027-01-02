@@ -1,11 +1,14 @@
 package com.sora.ide
 
+import android.os.StatFs
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,7 +78,17 @@ private fun toolAccent(id: String): Color = when {
     else -> Color(0xFF15803D)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun toolCategory(id: String): String = when {
+    id.startsWith("jdk") || id.startsWith("gradle") || id.startsWith("kotlin") -> "build"
+    id.startsWith("lsp") -> "lsp"
+    id.startsWith("ndk") || id.startsWith("cmake") || id.startsWith("ninja") -> "native"
+    else -> "sdk"
+}
+
+private fun isOptionalTool(id: String): Boolean =
+    id.startsWith("lsp") || id.startsWith("ndk") || id.startsWith("cmake") || id.startsWith("ninja")
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SetupScreen(
     settings: AppSettings,
@@ -89,6 +102,10 @@ fun SetupScreen(
     val compat by Toolchain.compat.collectAsStateWithLifecycle()
     val catalog = remember { NativeCore.toolchainCatalog() }
     var pickingTool by remember { mutableStateOf<ToolSpec?>(null) }
+    var categoryFilter by remember { mutableStateOf("all") }
+    val freeBytes = remember(state.manifest.installed.size, state.busy) {
+        runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(0L)
+    }
 
     LaunchedEffect(Unit) {
         Linux.refresh()
@@ -201,6 +218,20 @@ fun SetupScreen(
                         StatusChip("AGP ${state.manifest.targetAgp}", if (compat.blocked) StatusTone.Error else StatusTone.Info)
                     }
 
+                    if (freeBytes > 0L) {
+                        Spacer(Modifier.height(8.dp))
+                        val lowSpace = queueSizeBytes > 0L && freeBytes < queueSizeBytes + 500_000_000L
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatusChip(
+                                stringResource(
+                                    if (lowSpace) R.string.setup_low_space else R.string.setup_free_space,
+                                    ShareUtils.formatBytes(freeBytes),
+                                ),
+                                if (lowSpace) StatusTone.Warning else StatusTone.Neutral,
+                            )
+                        }
+                    }
+
                     Spacer(Modifier.height(12.dp))
                     val barFrac = if (state.busy) state.progress?.coerceIn(0f, 1f) else (installedCount.toFloat() / totalCount.toFloat())
                     if (barFrac == null) {
@@ -310,9 +341,29 @@ fun SetupScreen(
                     }
                 }
 
-                // Target AGP selector & compatibility status
+                // Target AGP selector & quick preset buttons
                 if (catalog.agpBands.isNotEmpty()) {
-                    SectionHeader(stringResource(R.string.setup_agp_target))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionHeader(stringResource(R.string.setup_agp_target))
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                enabled = !state.busy,
+                                onClick = {
+                                    catalog.tools.filter { isOptionalTool(it.id) }.forEach { Toolchain.setSkipped(it.id, true) }
+                                },
+                            ) { Text(stringResource(R.string.setup_skip_optional)) }
+                            TextButton(
+                                enabled = !state.busy && state.manifest.skipped.isNotEmpty(),
+                                onClick = {
+                                    catalog.tools.forEach { Toolchain.setSkipped(it.id, false) }
+                                },
+                            ) { Text(stringResource(R.string.setup_restore_optional)) }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -356,14 +407,43 @@ fun SetupScreen(
                     )
                 }
 
+                // Category filter chips
+                val categories = listOf(
+                    "all" to R.string.setup_filter_all,
+                    "build" to R.string.setup_filter_build,
+                    "sdk" to R.string.setup_filter_sdk,
+                    "native" to R.string.setup_filter_native,
+                    "lsp" to R.string.setup_filter_lsp,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    categories.forEach { (id, res) ->
+                        val count = if (id == "all") catalog.tools.size else catalog.tools.count { toolCategory(it.id) == id }
+                        FilterChip(
+                            selected = categoryFilter == id,
+                            onClick = { categoryFilter = id },
+                            label = { Text("${stringResource(res)} ($count)") },
+                        )
+                    }
+                }
+
                 // Tool cards
-                catalog.tools.forEach { tool ->
+                val visibleTools = if (categoryFilter == "all") catalog.tools else catalog.tools.filter { toolCategory(it.id) == categoryFilter }
+                visibleTools.forEach { tool ->
                     val selectedVer = state.manifest.selected[tool.id] ?: tool.defaultVersion
                     val verSpec = tool.versions.find { it.version == selectedVer } ?: tool.versions.first()
                     val installed = state.manifest.installed[tool.id]
                     val skipped = state.manifest.skipped.contains(tool.id)
                     val isActive = state.busy && state.activeToolId == tool.id
                     val accent = toolAccent(tool.id)
+                    val catIcon = when (toolCategory(tool.id)) {
+                        "build" -> Icons.Rounded.Build
+                        "lsp" -> Icons.Rounded.Code
+                        "native" -> Icons.Rounded.Memory
+                        else -> Icons.Rounded.Terminal
+                    }
 
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -382,21 +462,16 @@ fun SetupScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(40.dp)
                                         .clip(CircleShape)
                                         .background(accent.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(
-                                        "${tool.stepOrder}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accent,
-                                    )
+                                    Icon(catIcon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        tool.name,
+                                        "${tool.stepOrder}. ${tool.name}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -435,10 +510,10 @@ fun SetupScreen(
                                 }
                             }
 
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Surface(
                                     shape = MaterialTheme.shapes.small,
@@ -462,11 +537,10 @@ fun SetupScreen(
                                         }
                                     }
                                 }
-                                Text(
-                                    ShareUtils.formatBytes(verSpec.sizeBytes),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                StatusChip(ShareUtils.formatBytes(verSpec.sizeBytes), StatusTone.Neutral)
+                                if (tool.versions.size > 1) {
+                                    StatusChip(stringResource(R.string.setup_versions_count, tool.versions.size), StatusTone.Info)
+                                }
                             }
 
                             installed?.let {

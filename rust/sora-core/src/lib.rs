@@ -5,8 +5,14 @@ pub mod diagnostics;
 pub mod download;
 pub mod extract;
 pub mod fs_ops;
+pub mod git;
 pub mod linux;
+pub mod lsp;
+pub mod preview_outline;
+pub mod project_tools;
 pub mod projects;
+pub mod search_history;
+pub mod signing;
 pub mod templates;
 pub mod terminal;
 pub mod toolchain;
@@ -18,9 +24,12 @@ use arch::ArchCapabilities;
 use build::BuildEngine;
 use config::{AppConfig, EditorConfig};
 use diagnostics::{DiagnosticsLog, Severity};
+use git::GitEngine;
 use linux::{LinuxEngine, LinuxPaths, LinuxStateSnapshot, ProotLaunchSpec};
+use lsp::LspManager;
 use projects::ProjectManager;
 use serde::{Deserialize, Serialize};
+use signing::SigningEngine;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
 use toolchain::ToolchainEngine;
@@ -56,6 +65,9 @@ pub struct SoraEngine {
     pub toolchain: Arc<ToolchainEngine>,
     pub projects: Arc<ProjectManager>,
     pub build: Arc<BuildEngine>,
+    pub signing: Arc<SigningEngine>,
+    pub git: Arc<GitEngine>,
+    pub lsp: Arc<LspManager>,
 }
 
 static ENGINE: OnceLock<RwLock<Option<Arc<SoraEngine>>>> = OnceLock::new();
@@ -98,10 +110,17 @@ pub fn init_engine(
         diagnostics.clone(),
     ));
     let build = Arc::new(BuildEngine::new(
+        files_dir.clone(),
+        linux.clone(),
+        diagnostics.clone(),
+    ));
+    let signing = Arc::new(SigningEngine::new(
         files_dir,
         linux.clone(),
         diagnostics.clone(),
     ));
+    let git = Arc::new(GitEngine::new(linux.clone()));
+    let lsp = Arc::new(LspManager::new(linux.clone()));
     let linux_ready = linux.is_ready();
 
     diagnostics.record(
@@ -131,6 +150,9 @@ pub fn init_engine(
         toolchain,
         projects,
         build,
+        signing,
+        git,
+        lsp,
     });
     let mut slot = engine_slot().write().unwrap_or_else(|e| e.into_inner());
     *slot = Some(engine);

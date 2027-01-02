@@ -367,6 +367,7 @@ pub fn write_text_file(
             };
         }
     }
+    crate::search_history::auto_snapshot_before_save(p);
     match fs::write(p, content.as_bytes()) {
         Ok(()) => FileWriteResult {
             ok: true,

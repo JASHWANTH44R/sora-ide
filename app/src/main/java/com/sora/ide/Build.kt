@@ -289,6 +289,53 @@ object BuildController {
         }
     }
 
+    fun startSignedRelease(
+        context: Context,
+        project: ProjectRecord,
+        task: String,
+        keystoreId: String,
+        storePass: String,
+        keyPass: String,
+        settings: AppSettings,
+    ) {
+        if (workerJob?.isActive == true) return
+        val app = context.applicationContext
+        _pendingArtifact.value = null
+        BuildService.start(app, app.getString(R.string.build_notif_starting, task))
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            var tick = 0
+            while (isActive) {
+                val snap = NativeCore.buildSnapshot()
+                _state.value = snap
+                if (tick % 4 == 0 && snap.statusMessage.isNotBlank()) {
+                    BuildService.updateStatus(app, snap.statusMessage)
+                }
+                tick++
+                delay(250)
+            }
+        }
+        workerJob = scope.launch {
+            var doneMsg: String? = null
+            try {
+                val finalState = NativeCore.buildSignedRelease(project.id, project.path, task, keystoreId, storePass, keyPass, settings)
+                _state.value = finalState
+                doneMsg = if (finalState.ok) {
+                    app.getString(R.string.build_succeeded)
+                } else {
+                    finalState.error ?: app.getString(R.string.build_failed)
+                }
+                if (finalState.ok && finalState.artifact != null) {
+                    _pendingArtifact.value = finalState.artifact
+                }
+            } finally {
+                pollJob?.cancel()
+                _state.value = NativeCore.buildSnapshot()
+                BuildService.release(app, doneMsg)
+            }
+        }
+    }
+
     fun loadAllTasks(project: ProjectRecord, fastProot: Boolean, onDone: (Result<List<GradleTaskInfo>>) -> Unit) {
         scope.launch {
             _state.value = _state.value.copy(tasksLoading = true, tasksError = null)

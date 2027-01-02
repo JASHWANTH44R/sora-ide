@@ -1,5 +1,6 @@
 package com.sora.ide
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -228,4 +229,102 @@ class CoreModelsTest {
         val settings = AppSettings(gradleWarmup = false, gradleConfigCache = true, skipReleaseLint = false, kotlinInProcess = true)
         assertEquals(settings, AppSettings.fromJson(settings.toJson()))
     }
+
+    @Test
+    fun parsesSigningAndGitPayloads() {
+        val ks = NativeCore.parseKeystore(
+            JSONObject(
+                """
+                {
+                  "id": "ks_1",
+                  "alias": "release",
+                  "file_path": "/files/signing/release.jks",
+                  "owner_dn": "CN=Sora Dev, C=IN",
+                  "country_code": "IN",
+                  "algorithm": "RSA",
+                  "key_size": 2048,
+                  "validity_years": 25,
+                  "created_at_ms": 1700000000000,
+                  "sha1_fp": "AA:BB",
+                  "sha256_fp": "CC:DD",
+                  "md5_fp": "EE:FF",
+                  "valid_until": "2051-01-01",
+                  "v1_enabled": true,
+                  "v2_enabled": true,
+                  "v3_enabled": true,
+                  "v4_enabled": false
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertEquals("ks_1", ks.id)
+        assertEquals("release", ks.alias)
+        assertEquals(2048, ks.keySize)
+        assertTrue(ks.v2Enabled)
+        assertFalse(ks.v4Enabled)
+        assertEquals("CC:DD", ks.sha256Fp)
+
+        val ver = NativeCore.parseApkVerification(
+            """{"ok":true,"apk_path":"/p/app-release.apk","v1_ok":false,"v2_ok":true,"v3_ok":true,"v4_ok":false,"signer_sha256":"CC:DD","output":"Verified","used_apksigner":true}""",
+        )
+        assertTrue(ver.ok)
+        assertTrue(ver.v2Ok)
+        assertFalse(ver.v1Ok)
+        assertTrue(ver.usedApksigner)
+
+        val git = NativeCore.parseGitStatus(
+            """
+            {
+              "is_repo": true,
+              "branch": "main",
+              "branches": ["main", "feat/ui"],
+              "remote_url": "https://github.com/example/app.git",
+              "author_name": "Dev",
+              "author_email": "dev@example.com",
+              "changes": [{"path":"app/Main.kt","status":"M","staged":true,"untracked":false}],
+              "commits": [{"hash":"abc123456","short_hash":"abc1234","author":"Dev","date_rel":"2 minutes ago","message":"Initial"}]
+            }
+            """.trimIndent(),
+        )
+        assertTrue(git.isRepo)
+        assertEquals("main", git.branch)
+        assertEquals(2, git.branches.size)
+        assertEquals("M", git.changes[0].status)
+        assertTrue(git.changes[0].staged)
+        assertEquals("abc1234", git.commits[0].shortHash)
+        assertEquals("2 minutes ago", git.commits[0].dateRel)
+    }
+
+    @Test
+    fun parsesPhase7PayloadsAndEditorLspSettings() {
+        val sr = NativeCore.parseSearchReplacePreview(
+            """{"ok":true,"total_matches":2,"files_matched":1,"truncated":false,"files":[{"rel_path":"app/Main.kt","match_count":2,"lines":[{"line":3,"before":"old_1","after":"new_1","match_count":1}]}]}""",
+        )
+        assertTrue(sr.ok)
+        assertEquals(2, sr.totalMatches)
+        assertEquals("new_1", sr.files[0].lines[0].after)
+
+        val pv = NativeCore.parsePreviewResult(
+            """{"ok":true,"mode":"xml","is_approximate":false,"root":{"tag":"LinearLayout","short_tag":"LinearLayout","kind":"container_v","line":1,"width":"match_parent","height":"match_parent","padding_dp":12,"children":[{"tag":"TextView","short_tag":"TextView","kind":"text","line":4,"id":"lbl","text":"Hi","width":"wrap_content","height":"wrap_content","padding_dp":0,"children":[]}]},"design_json":"{}","rendered_html":""}""",
+        )
+        assertTrue(pv.ok)
+        assertEquals("lbl", pv.root?.children?.get(0)?.id)
+        assertEquals(4, pv.root?.children?.get(0)?.line)
+
+        val deps = NativeCore.parseDepsList(
+            """[{"id":"a:b:app/build.gradle.kts","file_rel":"app/build.gradle.kts","line":12,"group":"a","artifact":"b","version":"1.0.0","latest_stable":"1.2.0","update_available":true,"source":"google"}]""",
+        )
+        assertTrue(deps[0].updateAvailable)
+        assertEquals("1.2.0", deps[0].latestStable)
+
+        val lsp = NativeCore.parseLspStatus(
+            """{"running":true,"language_id":"kotlin","server_name":"kotlin-language-server","project_path":"/p","message":"connected","diagnostics":[{"file":"/p/A.kt","line":7,"col":2,"severity":"error","message":"Bad","source":"kls"}]}""",
+        )
+        assertTrue(lsp.running)
+        assertEquals(7, lsp.diagnostics[0].line)
+
+        val ed = EditorSettings(lspEnabled = true, customSnippetsJson = """[{"prefix":"hi","label":"Hi","body":"hello $0","language":"kotlin"}]""")
+        assertEquals(ed, EditorSettings.fromJson(ed.toJson()))
+    }
 }
+

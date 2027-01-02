@@ -73,7 +73,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 private enum class Route {
     Home, Templates, NewProject, Clone, ImportProject, FileManager, ImportFolderPicker, Workspace,
-    Setup, Linux, Terminal, Settings, Appearance, EditorSettings, Toolchain, Diagnostics, About, PermissionsReview,
+    Setup, Linux, Terminal, Signing, Preview, Dependencies, Settings, Appearance, EditorSettings, Toolchain, Diagnostics, About, PermissionsReview,
 }
 
 class MainActivity : ComponentActivity() {
@@ -113,6 +113,10 @@ private fun SoraApp(
     var replayOnboarding by rememberSaveable { mutableStateOf(false) }
     var selectedTemplateId by rememberSaveable { mutableStateOf("empty_views") }
     var activeProjectId by rememberSaveable { mutableStateOf<String?>(null) }
+    var signingProjectId by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewFilePath by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewContent by rememberSaveable { mutableStateOf("") }
+    var externalJumpLine by rememberSaveable { mutableStateOf<Int?>(null) }
     var fmInitialPath by rememberSaveable { mutableStateOf<String?>(null) }
 
     val backStack = rememberSaveable(
@@ -203,22 +207,44 @@ private fun SoraApp(
                                 appSettings = settings,
                                 editorSettings = editorSettings,
                                 onUpdateSettings = vm::updateSettings,
+                                onUpdateEditorSettings = vm::updateEditorSettings,
                                 onBack = ::pop,
                                 onOpenEditorSettings = { push(Route.EditorSettings) },
                                 onOpenFileManager = { path -> fmInitialPath = path; push(Route.FileManager) },
                                 onOpenTerminal = { push(Route.Terminal) },
+                                onOpenSigning = { signingProjectId = proj.id; push(Route.Signing) },
+                                onOpenPreview = { fPath, text ->
+                                    previewFilePath = fPath
+                                    previewContent = text
+                                    push(Route.Preview)
+                                },
+                                onOpenDependencies = { push(Route.Dependencies) },
+                                externalJumpLine = externalJumpLine,
+                                onConsumeExternalJump = { externalJumpLine = null },
                             )
                         }
+                    }
+                    Route.Preview -> PreviewScreen(
+                        filePath = previewFilePath,
+                        content = previewContent,
+                        onJumpToLine = { ln -> externalJumpLine = ln },
+                        onBack = ::pop,
+                    )
+                    Route.Dependencies -> {
+                        val proj = activeProjectId?.let { id -> NativeCore.projectsList().find { it.id == id } }
+                        if (proj == null) pop() else DependenciesScreen(project = proj, onBack = ::pop)
                     }
                     Route.Setup -> SetupScreen(settings = settings, capabilities = initResult.capabilities, onBack = ::pop, onOpenLinux = { push(Route.Linux) })
                     Route.Linux -> LinuxScreen(settings = settings, capabilities = initResult.capabilities, onUpdateSettings = vm::updateSettings, onBack = ::pop, onOpenTerminal = { push(Route.Terminal) })
                     Route.Terminal -> TerminalScreen(settings = settings, onBack = ::pop, onOpenLinux = { push(Route.Linux) })
+                    Route.Signing -> SigningScreen(settings = settings, initialProjectId = signingProjectId, onBack = ::pop)
                     Route.Settings -> SettingsScreen(
                         onBack = ::pop,
                         onOpenAppearance = { push(Route.Appearance) },
                         onOpenEditor = { push(Route.EditorSettings) },
                         onOpenLinux = { push(Route.Linux) },
                         onOpenToolchain = { push(Route.Toolchain) },
+                        onOpenSigning = { signingProjectId = null; push(Route.Signing) },
                         onOpenDiagnostics = { push(Route.Diagnostics) },
                         onOpenPermissions = { push(Route.PermissionsReview) },
                         onOpenAbout = { push(Route.About) },
