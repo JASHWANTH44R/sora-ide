@@ -2,12 +2,14 @@ package com.sora.ide
 
 import android.content.Intent
 import android.os.Environment
+import android.os.StatFs
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,11 +17,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -28,6 +34,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,7 +44,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,6 +68,15 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
+private fun isAndroidProjectDir(path: String): Boolean {
+    val dir = File(path)
+    if (!dir.isDirectory) return false
+    return File(dir, "settings.gradle.kts").isFile ||
+        File(dir, "settings.gradle").isFile ||
+        File(dir, "app/build.gradle.kts").isFile ||
+        File(dir, "app/build.gradle").isFile
+}
+
 internal fun fileEntryStyle(entry: FsEntry): Pair<ImageVector, Color> {
     if (entry.isDir) return Icons.Rounded.Folder to Color(0xFFD97706)
     if (entry.isImage) return Icons.Rounded.Image to Color(0xFF06B6D4)
@@ -77,6 +92,7 @@ internal fun fileEntryStyle(entry: FsEntry): Pair<ImageVector, Color> {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FileManagerScreen(
     initialPath: String? = null,
@@ -109,6 +125,33 @@ fun FileManagerScreen(
     }
 
     LaunchedEffect(currentDir, filter, sortBy, showHidden) { reload() }
+
+    val activeRootPath = if (activeRoot == "phone") phoneRoot else workspaceRoot
+    val freeBytes = remember(activeRootPath, entries.size) {
+        runCatching { StatFs(activeRootPath).availableBytes }.getOrDefault(0L)
+    }
+    val currentIsProject = remember(currentDir, entries.size) {
+        currentDir != workspaceRoot && currentDir != phoneRoot && isAndroidProjectDir(currentDir)
+    }
+    val dirProjectSet = remember(entries) {
+        entries.filter { it.isDir && isAndroidProjectDir(it.path) }.map { it.path }.toSet()
+    }
+    val folderCount = remember(entries) { entries.count { it.isDir } }
+    val fileCount = entries.size - folderCount
+    val breadcrumbs = remember(currentDir, activeRootPath) {
+        val rootLabel = if (activeRoot == "phone") "Phone" else "Workspace"
+        val rel = currentDir.removePrefix(activeRootPath).trim('/')
+        buildList {
+            add(rootLabel to activeRootPath)
+            if (rel.isNotEmpty()) {
+                var acc = activeRootPath
+                rel.split('/').forEach { seg ->
+                    acc = "$acc/$seg"
+                    add(seg to acc)
+                }
+            }
+        }
+    }
 
     inputDialog?.let { (title, seed, onSubmit) ->
         var value by remember(title, seed) { mutableStateOf(seed) }
@@ -160,9 +203,10 @@ fun FileManagerScreen(
             .padding(SoraTokens.ScreenPadding),
     ) {
         ResponsiveColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                 SoraTopBar(
                     title = stringResource(R.string.fm_title),
+                    subtitle = stringResource(R.string.fm_summary_counts, folderCount, fileCount),
                     onBack = onBack,
                     actions = {
                         IconButton(onClick = {
@@ -170,54 +214,111 @@ fun FileManagerScreen(
                             if (parent != null && (parent.startsWith(workspaceRoot) || parent.startsWith(phoneRoot))) {
                                 currentDir = parent
                             }
-                        }) { Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.fm_up)) }
+                        }) { Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.fm_up), modifier = Modifier.size(20.dp)) }
                         IconButton(onClick = {
                             inputDialog = Triple(context.getString(R.string.fm_new_file), "") { name ->
                                 NativeCore.fsCreateFile(currentDir, name).onFailure { errorMsg = it.message }
                                 reload()
                             }
-                        }) { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = stringResource(R.string.fm_new_file)) }
+                        }) { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = stringResource(R.string.fm_new_file), modifier = Modifier.size(20.dp)) }
                         IconButton(onClick = {
                             inputDialog = Triple(context.getString(R.string.fm_new_folder), "") { name ->
                                 NativeCore.fsCreateDir(currentDir, name).onFailure { errorMsg = it.message }
                                 reload()
                             }
-                        }) { Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.fm_new_folder)) }
+                        }) { Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.fm_new_folder), modifier = Modifier.size(20.dp)) }
                     },
                 )
 
-                // Monospace path pill
-                Surface(
+                // Root toggle & free space badge
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        currentDir,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ConnectedChoiceGroup(
+                        options = listOf(
+                            "workspace" to stringResource(R.string.fm_root_workspace),
+                            "phone" to stringResource(R.string.fm_root_phone),
+                        ),
+                        selected = activeRoot,
+                        onSelect = {
+                            activeRoot = it
+                            currentDir = if (it == "phone") phoneRoot else workspaceRoot
+                        },
+                        modifier = Modifier.weight(1f),
                     )
+                    if (freeBytes > 0L) {
+                        StatusChip(stringResource(R.string.fm_free_space, ShareUtils.formatBytes(freeBytes)), StatusTone.Neutral)
+                    }
                 }
 
-                ConnectedChoiceGroup(
-                    options = listOf(
-                        "workspace" to stringResource(R.string.fm_root_workspace),
-                        "phone" to stringResource(R.string.fm_root_phone),
-                    ),
-                    selected = activeRoot,
-                    onSelect = {
-                        activeRoot = it
-                        currentDir = if (it == "phone") phoneRoot else workspaceRoot
-                    },
-                )
+                // Clickable breadcrumb bar
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    breadcrumbs.forEachIndexed { idx, (label, path) ->
+                        val isLast = idx == breadcrumbs.lastIndex
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (isLast) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            onClick = { currentDir = path },
+                            modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
+                        ) {
+                            Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = if (isLast) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (!isLast) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                if (currentIsProject) {
+                    BannerCard(
+                        title = stringResource(R.string.fm_project_detected_title),
+                        body = stringResource(R.string.fm_project_detected_body),
+                        tone = StatusTone.Success,
+                        icon = Icons.Rounded.Android,
+                        action = {
+                            CompactPrimaryButton(
+                                text = stringResource(R.string.fm_open_as_project),
+                                icon = Icons.Rounded.Android,
+                                onClick = {
+                                    if (pickFolderMode && onFolderPicked != null) {
+                                        onFolderPicked(currentDir)
+                                    } else {
+                                        NativeCore.projectImportFolder(currentDir)
+                                            .onSuccess(onOpenAsProject)
+                                            .onFailure { errorMsg = it.message }
+                                    }
+                                },
+                            )
+                        },
+                    )
+                }
 
                 OutlinedTextField(
                     value = filter,
                     onValueChange = { filter = it },
                     placeholder = { Text(stringResource(R.string.fm_filter_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (filter.isNotEmpty()) {
+                            IconButton(onClick = { filter = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear), modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
@@ -225,17 +326,30 @@ fun FileManagerScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     listOf("name" to R.string.fm_sort_name, "date" to R.string.fm_sort_date, "size" to R.string.fm_sort_size).forEach { (id, res) ->
-                        FilterChip(selected = sortBy == id, onClick = { sortBy = id }, label = { Text(stringResource(res)) })
+                        FilterChip(
+                            selected = sortBy == id,
+                            onClick = { sortBy = id },
+                            label = { Text(stringResource(res), style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                            modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
+                        )
                     }
-                    FilterChip(selected = showHidden, onClick = { showHidden = !showHidden }, label = { Text(stringResource(R.string.fm_hidden)) })
+                    FilterChip(
+                        selected = showHidden,
+                        onClick = { showHidden = !showHidden },
+                        label = { Text(stringResource(R.string.fm_hidden), style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                        modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
+                    )
                 }
 
-                if (pickFolderMode && onFolderPicked != null) {
-                    Button(onClick = { onFolderPicked(currentDir) }, modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight)) {
+                if (pickFolderMode && onFolderPicked != null && !currentIsProject) {
+                    Button(
+                        onClick = { onFolderPicked(currentDir) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
+                    ) {
                         Text(stringResource(R.string.fm_select_this_folder))
                     }
                 }
@@ -248,13 +362,19 @@ fun FileManagerScreen(
                         icon = Icons.Rounded.ContentPaste,
                         action = {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = {
-                                    val res = if (isMove) NativeCore.fsMove(srcPath, currentDir) else NativeCore.fsCopy(srcPath, currentDir)
-                                    res.onFailure { errorMsg = it.message }
-                                    clipboard = null
-                                    reload()
-                                }) { Text(stringResource(R.string.fm_paste)) }
-                                OutlinedButton(onClick = { clipboard = null }) { Text(stringResource(R.string.cancel)) }
+                                CompactPrimaryButton(
+                                    text = stringResource(R.string.fm_paste),
+                                    onClick = {
+                                        val res = if (isMove) NativeCore.fsMove(srcPath, currentDir) else NativeCore.fsCopy(srcPath, currentDir)
+                                        res.onFailure { errorMsg = it.message }
+                                        clipboard = null
+                                        reload()
+                                    },
+                                )
+                                CompactOutlinedButton(
+                                    text = stringResource(R.string.cancel),
+                                    onClick = { clipboard = null },
+                                )
                             }
                         },
                     )
@@ -269,12 +389,15 @@ fun FileManagerScreen(
                         icon = Icons.Rounded.Folder,
                         title = stringResource(R.string.fm_empty_title),
                         body = stringResource(R.string.fm_empty),
+                        actionLabel = if (filter.isNotEmpty()) stringResource(R.string.fm_clear_filter) else null,
+                        onAction = if (filter.isNotEmpty()) ({ filter = "" }) else null,
                     )
                 } else {
                     SegmentedCard {
                         entries.forEachIndexed { idx, entry ->
                             var menuOpen by remember { mutableStateOf(false) }
-                            val (icon, tint) = fileEntryStyle(entry)
+                            val isProj = entry.path in dirProjectSet
+                            val (icon, tint) = if (isProj) Icons.Rounded.Android to Color(0xFF15803D) else fileEntryStyle(entry)
                             SegmentedRow(
                                 title = entry.name,
                                 subtitle = if (entry.isDir) dateFmt.format(Date(entry.modifiedMs))
@@ -290,42 +413,49 @@ fun FileManagerScreen(
                                     }
                                 },
                                 trailing = {
-                                    IconButton(onClick = { menuOpen = true }) {
-                                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.ws_more))
-                                    }
-                                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                        if (entry.isDir) {
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.fm_open_as_project)) }, onClick = {
-                                                menuOpen = false
-                                                NativeCore.projectImportFolder(entry.path)
-                                                    .onSuccess(onOpenAsProject)
-                                                    .onFailure { errorMsg = it.message }
-                                            })
-                                        } else {
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.fm_open_with)) }, onClick = {
-                                                menuOpen = false
-                                                openWithSystem(context, entry.path)
-                                            })
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        if (isProj) {
+                                            StatusChip(stringResource(R.string.fm_project_badge), StatusTone.Success)
                                         }
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_details)) }, onClick = { menuOpen = false; detailsEntry = entry })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy_path)) }, onClick = { menuOpen = false; ShareUtils.copyText(context, "path", entry.path) })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy)) }, onClick = { menuOpen = false; clipboard = entry.path to false })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_move)) }, onClick = { menuOpen = false; clipboard = entry.path to true })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_rename)) }, onClick = {
-                                            menuOpen = false
-                                            inputDialog = Triple(context.getString(R.string.fm_rename), entry.name) { name ->
-                                                NativeCore.fsRename(entry.path, name).onFailure { errorMsg = it.message }
-                                                reload()
+                                        Box {
+                                            IconButton(onClick = { menuOpen = true }) {
+                                                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.ws_more))
                                             }
-                                        })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.home_menu_delete)) }, onClick = { menuOpen = false; confirmDelete = entry })
+                                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                                if (entry.isDir) {
+                                                    DropdownMenuItem(text = { Text(stringResource(R.string.fm_open_as_project)) }, onClick = {
+                                                        menuOpen = false
+                                                        NativeCore.projectImportFolder(entry.path)
+                                                            .onSuccess(onOpenAsProject)
+                                                            .onFailure { errorMsg = it.message }
+                                                    })
+                                                } else {
+                                                    DropdownMenuItem(text = { Text(stringResource(R.string.fm_open_with)) }, onClick = {
+                                                        menuOpen = false
+                                                        openWithSystem(context, entry.path)
+                                                    })
+                                                }
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_details)) }, onClick = { menuOpen = false; detailsEntry = entry })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy_path)) }, onClick = { menuOpen = false; ShareUtils.copyText(context, "path", entry.path) })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy)) }, onClick = { menuOpen = false; clipboard = entry.path to false })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_move)) }, onClick = { menuOpen = false; clipboard = entry.path to true })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_rename)) }, onClick = {
+                                                    menuOpen = false
+                                                    inputDialog = Triple(context.getString(R.string.fm_rename), entry.name) { name ->
+                                                        NativeCore.fsRename(entry.path, name).onFailure { errorMsg = it.message }
+                                                        reload()
+                                                    }
+                                                })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.home_menu_delete)) }, onClick = { menuOpen = false; confirmDelete = entry })
+                                            }
+                                        }
                                     }
                                 },
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(SoraTokens.CardGap))
             }
         }
     }

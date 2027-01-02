@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
@@ -49,6 +51,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -105,6 +108,7 @@ fun SetupScreen(
     val catalog = remember { NativeCore.toolchainCatalog() }
     var pickingTool by remember { mutableStateOf<ToolSpec?>(null) }
     var categoryFilter by remember { mutableStateOf("all") }
+    var searchQuery by remember { mutableStateOf("") }
     val freeBytes = remember(state.manifest.installed.size, state.busy) {
         runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(0L)
     }
@@ -447,6 +451,29 @@ fun SetupScreen(
                     )
                 }
 
+                // Tool search & queue summary
+                val skippedCount = state.manifest.skipped.size
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.setup_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear), modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                StatusChip(
+                    stringResource(R.string.setup_queue_summary, queueAll.size, skippedCount, installedCount),
+                    StatusTone.Neutral,
+                )
+
                 // Category filter chips
                 val categories = listOf(
                     "all" to R.string.setup_filter_all,
@@ -471,7 +498,20 @@ fun SetupScreen(
                 }
 
                 // Compact 4-row Tool Cards
-                val visibleTools = if (categoryFilter == "all") catalog.tools else catalog.tools.filter { toolCategory(it.id) == categoryFilter }
+                val qNorm = searchQuery.trim().lowercase()
+                val visibleTools = catalog.tools.filter { tool ->
+                    (categoryFilter == "all" || toolCategory(tool.id) == categoryFilter) &&
+                        (qNorm.isEmpty() || tool.name.lowercase().contains(qNorm) || tool.description.lowercase().contains(qNorm) || tool.id.lowercase().contains(qNorm))
+                }
+                if (visibleTools.isEmpty()) {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.Search,
+                        title = stringResource(R.string.setup_title),
+                        body = stringResource(R.string.setup_no_matches),
+                        actionLabel = stringResource(R.string.templates_clear_filters),
+                        onAction = { searchQuery = ""; categoryFilter = "all" },
+                    )
+                }
                 visibleTools.forEach { tool ->
                     val selectedVer = state.manifest.selected[tool.id] ?: tool.defaultVersion
                     val verSpec = tool.versions.find { it.version == selectedVer } ?: tool.versions.first()

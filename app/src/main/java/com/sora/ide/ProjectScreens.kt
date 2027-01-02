@@ -32,8 +32,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ViewQuilt
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Gamepad
@@ -55,6 +57,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -348,20 +351,21 @@ private fun TemplateCard(
     val cs = MaterialTheme.colorScheme
     val (_, tint) = templateVisual(tpl.id)
     val catTag = stringResource(templateCategoryTag(tpl.id))
+    val isRecommended = tpl.id == "empty_views" || tpl.id == "compose"
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, if (isRecommended) tint.copy(alpha = 0.42f) else cs.outlineVariant.copy(alpha = 0.55f)),
         onClick = onClick,
     ) {
         if (compactStacked) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(SoraTokens.CardPadding), verticalArrangement = Arrangement.spacedBy(SoraTokens.RowGap)) {
                 TemplateWireframePreview(
                     templateId = tpl.id,
                     accent = tint,
-                    modifier = Modifier.fillMaxWidth().height(98.dp),
+                    modifier = Modifier.fillMaxWidth().height(86.dp),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -380,7 +384,7 @@ private fun TemplateCard(
                         Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
                         tint = tint,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 Text(
@@ -391,10 +395,11 @@ private fun TemplateCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     StatusChip(catTag, StatusTone.Info)
+                    if (isRecommended) StatusChip(stringResource(R.string.templates_recommended), StatusTone.Success)
                     StatusChip(
                         stringResource(if (tpl.kotlinOnly) R.string.kotlin_only else R.string.templates_kt_java),
                         if (tpl.kotlinOnly) StatusTone.Info else StatusTone.Neutral,
@@ -406,18 +411,18 @@ private fun TemplateCard(
             }
         } else {
             Row(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(SoraTokens.CardPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 TemplateWireframePreview(
                     templateId = tpl.id,
                     accent = tint,
-                    modifier = Modifier.size(width = 82.dp, height = 98.dp),
+                    modifier = Modifier.size(width = 72.dp, height = 86.dp),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -434,7 +439,7 @@ private fun TemplateCard(
                         )
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
                                 .background(tint.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center,
@@ -443,7 +448,7 @@ private fun TemplateCard(
                                 Icons.AutoMirrored.Rounded.ArrowForward,
                                 contentDescription = null,
                                 tint = tint,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(14.dp),
                             )
                         }
                     }
@@ -455,10 +460,11 @@ private fun TemplateCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         StatusChip(catTag, StatusTone.Info)
+                        if (isRecommended) StatusChip(stringResource(R.string.templates_recommended), StatusTone.Success)
                         StatusChip(
                             stringResource(if (tpl.kotlinOnly) R.string.kotlin_only else R.string.templates_kt_java),
                             if (tpl.kotlinOnly) StatusTone.Info else StatusTone.Neutral,
@@ -492,6 +498,7 @@ fun TemplatePickerScreen(
                 (q.isEmpty() || tpl.name.lowercase().contains(q) || tpl.description.lowercase().contains(q) || tpl.id.contains(q))
         }
     }
+    val hasActiveFilter = search.isNotBlank() || filter != "all"
 
     Box(
         modifier = Modifier
@@ -511,11 +518,11 @@ fun TemplatePickerScreen(
                     value = search,
                     onValueChange = { search = it },
                     placeholder = { Text(stringResource(R.string.templates_search_hint)) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     trailingIcon = {
                         if (search.isNotEmpty()) {
                             IconButton(onClick = { search = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear))
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear), modifier = Modifier.size(18.dp))
                             }
                         }
                     },
@@ -526,7 +533,7 @@ fun TemplatePickerScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     listOf(
                         "all" to R.string.templates_filter_all,
@@ -535,15 +542,34 @@ fun TemplatePickerScreen(
                         "native" to R.string.templates_filter_native,
                         "kt_only" to R.string.templates_filter_kt_only,
                     ).forEach { (id, labelRes) ->
+                        val count = remember(androidTemplates, id) {
+                            androidTemplates.count { matchesTemplateFilter(it, id) }
+                        }
                         FilterChip(
                             selected = filter == id,
                             onClick = { filter = id },
-                            label = { Text(stringResource(labelRes)) },
+                            label = { Text("${stringResource(labelRes)} ($count)", style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                            modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
                         )
                     }
                 }
 
-                SectionHeader(stringResource(R.string.templates_android))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SectionHeader(stringResource(R.string.templates_android))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatusChip(stringResource(R.string.templates_count_fmt, filtered.size, androidTemplates.size), StatusTone.Neutral)
+                        if (hasActiveFilter) {
+                            CompactTextButton(
+                                text = stringResource(R.string.templates_clear_filters),
+                                onClick = { search = ""; filter = "all" },
+                            )
+                        }
+                    }
+                }
 
                 if (filtered.isEmpty()) {
                     EmptyStateCard(
@@ -557,11 +583,11 @@ fun TemplatePickerScreen(
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val useTwoCols = maxWidth >= 560.dp
                         if (useTwoCols) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                                 filtered.chunked(2).forEach { rowItems ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(SoraTokens.CardGap),
                                     ) {
                                         rowItems.forEach { tpl ->
                                             Box(Modifier.weight(1f)) {
@@ -575,7 +601,7 @@ fun TemplatePickerScreen(
                                 }
                             }
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                                 filtered.forEach { tpl ->
                                     TemplateCard(tpl = tpl, compactStacked = false, onClick = { onPick(tpl) })
                                 }
@@ -588,8 +614,8 @@ fun TemplatePickerScreen(
                     SectionHeader(stringResource(R.string.templates_other))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         otherTemplates.forEach { tpl ->
                             Surface(
@@ -598,13 +624,13 @@ fun TemplatePickerScreen(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Text(
                                         tpl.name,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     StatusChip(stringResource(R.string.coming_soon), StatusTone.Neutral)
@@ -613,12 +639,41 @@ fun TemplatePickerScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SoraTokens.CardGap))
             }
         }
     }
 }
 
+private val JAVA_KEYWORDS = setOf(
+    "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
+    "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float",
+    "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long", "native",
+    "new", "package", "private", "protected", "public", "return", "short", "static", "strictfp",
+    "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void",
+    "volatile", "while", "true", "false", "null",
+)
+
+private fun derivePackageSegment(name: String): String {
+    val clean = name.lowercase().replace(Regex("[^a-z0-9]"), "")
+    return clean.ifBlank { "myapp" }.let { if (it.first().isDigit()) "app$it" else it }
+}
+
+private fun deriveFolderSlug(name: String): String =
+    name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "my-app" }
+
+private fun isValidAppName(name: String): Boolean {
+    val t = name.trim()
+    return t.isNotEmpty() && t.length <= 40 && Regex("^[A-Za-z0-9 _-]+$").matches(t)
+}
+
+private fun isValidPackageName(pkg: String): Boolean {
+    val segs = pkg.split('.')
+    if (segs.size < 2) return false
+    return segs.all { s -> Regex("^[a-zA-Z][a-zA-Z0-9_]*$").matches(s) && s.lowercase() !in JAVA_KEYWORDS }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewProjectScreen(
     template: TemplateSpec,
@@ -627,6 +682,7 @@ fun NewProjectScreen(
 ) {
     var appName by remember { mutableStateOf("My App") }
     var packageName by remember { mutableStateOf("com.example.myapp") }
+    var autoSyncPkg by remember { mutableStateOf(true) }
     var language by remember { mutableStateOf("kotlin") }
     var minSdk by remember { mutableIntStateOf(template.minSdkFloor.coerceAtLeast(26)) }
     var targetSdk by remember { mutableIntStateOf(36) }
@@ -637,6 +693,9 @@ fun NewProjectScreen(
     val langLabel = stringResource(if (effectiveLang == "kotlin") R.string.home_filter_kotlin else R.string.home_filter_java)
     val scriptLabel = stringResource(if (buildScript == "kts") R.string.script_kts else R.string.script_groovy)
     val (tplIcon, tplTint) = templateVisual(template.id)
+    val appNameValid = isValidAppName(appName)
+    val pkgValid = isValidPackageName(packageName)
+    val folderSlug = deriveFolderSlug(appName)
 
     Box(
         modifier = Modifier
@@ -656,14 +715,14 @@ fun NewProjectScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(40.dp)
                                 .clip(MaterialTheme.shapes.medium)
                                 .background(Brush.linearGradient(listOf(tplTint, MaterialTheme.colorScheme.primary))),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(tplIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                            Icon(tplIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 stringResource(R.string.new_project_preview).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
@@ -673,41 +732,91 @@ fun NewProjectScreen(
                             Text(
                                 appName.ifBlank { "My App" },
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 packageName.ifBlank { "com.example.myapp" },
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        stringResource(R.string.new_project_pkg_summary, langLabel, minSdk, targetSdk, scriptLabel),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Spacer(Modifier.height(SoraTokens.RowGap))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        StatusChip(stringResource(R.string.new_project_pkg_summary, langLabel, minSdk, targetSdk, scriptLabel), StatusTone.Info)
+                        StatusChip(stringResource(R.string.new_project_folder_preview, folderSlug), StatusTone.Neutral)
+                    }
                 }
 
-                SegmentedCard(contentPadding = PaddingValues(16.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SegmentedCard(contentPadding = PaddingValues(SoraTokens.CardPadding)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                         OutlinedTextField(
                             value = appName,
-                            onValueChange = { appName = it; errorMsg = null },
+                            onValueChange = { next ->
+                                appName = next.take(40)
+                                if (autoSyncPkg) {
+                                    packageName = "com.example.${derivePackageSegment(appName)}"
+                                }
+                                errorMsg = null
+                            },
                             label = { Text(stringResource(R.string.field_app_name)) },
+                            supportingText = {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(
+                                        if (appNameValid) "" else stringResource(R.string.new_project_app_name_err),
+                                        color = if (appNameValid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(stringResource(R.string.new_project_app_name_count, appName.length))
+                                }
+                            },
+                            trailingIcon = {
+                                if (appNameValid) Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF15803D), modifier = Modifier.size(18.dp))
+                            },
+                            isError = appName.isNotEmpty() && !appNameValid,
                             singleLine = true,
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = packageName,
-                            onValueChange = { packageName = it; errorMsg = null },
+                            onValueChange = {
+                                autoSyncPkg = false
+                                packageName = it.trim()
+                                errorMsg = null
+                            },
                             label = { Text(stringResource(R.string.field_package_name)) },
+                            supportingText = if (packageName.isNotEmpty() && !pkgValid) {
+                                { Text(stringResource(R.string.new_project_pkg_err), color = MaterialTheme.colorScheme.error) }
+                            } else null,
+                            trailingIcon = {
+                                if (pkgValid) Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF15803D), modifier = Modifier.size(18.dp))
+                            },
+                            isError = packageName.isNotEmpty() && !pkgValid,
                             singleLine = true,
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(R.string.new_project_auto_pkg), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Switch(
+                                checked = autoSyncPkg,
+                                onCheckedChange = { enabled ->
+                                    autoSyncPkg = enabled
+                                    if (enabled) packageName = "com.example.${derivePackageSegment(appName)}"
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -722,11 +831,27 @@ fun NewProjectScreen(
                     )
                 }
 
-                SegmentedCard(contentPadding = PaddingValues(16.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SegmentedCard(contentPadding = PaddingValues(SoraTokens.CardPadding)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.field_min_sdk, minSdk), style = MaterialTheme.typography.titleSmall)
                             StatusChip("API $minSdk", StatusTone.Info)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(24, 26, 29, 31, 34).filter { it >= template.minSdkFloor }.forEach { api ->
+                                FilterChip(
+                                    selected = minSdk == api,
+                                    onClick = {
+                                        minSdk = api
+                                        if (targetSdk < api) targetSdk = api
+                                    },
+                                    label = { Text("API $api", style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                    modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
+                                )
+                            }
                         }
                         Slider(
                             value = minSdk.toFloat(),
@@ -740,6 +865,19 @@ fun NewProjectScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.field_target_sdk, targetSdk), style = MaterialTheme.typography.titleSmall)
                             StatusChip("API $targetSdk", StatusTone.Success)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(34, 35, 36).filter { it >= minSdk }.forEach { api ->
+                                FilterChip(
+                                    selected = targetSdk == api,
+                                    onClick = { targetSdk = api },
+                                    label = { Text("API $api", style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                    modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
+                                )
+                            }
                         }
                         Slider(
                             value = targetSdk.toFloat(),
@@ -764,14 +902,15 @@ fun NewProjectScreen(
                             .onSuccess(onCreated)
                             .onFailure { errorMsg = it.message }
                     },
+                    enabled = appNameValid && pkgValid,
                     modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
                     shape = MaterialTheme.shapes.large,
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.create_project), fontWeight = FontWeight.SemiBold)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SoraTokens.CardGap))
             }
         }
     }
@@ -783,6 +922,7 @@ fun CloneScreen(
     onCloned: (ProjectRecord) -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
     var snap by remember { mutableStateOf(NativeCore.projectCloneSnapshot()) }
@@ -808,20 +948,35 @@ fun CloneScreen(
                     onBack = onBack,
                 )
 
-                SegmentedCard(contentPadding = PaddingValues(16.dp)) {
+                SegmentedCard(contentPadding = PaddingValues(SoraTokens.CardPadding)) {
                     Column(verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                         OutlinedTextField(
                             value = url,
                             onValueChange = { url = it },
                             label = { Text(stringResource(R.string.clone_url_label)) },
                             placeholder = { Text(stringResource(R.string.clone_url_hint)) },
+                            trailingIcon = {
+                                if (url.isNotEmpty()) {
+                                    IconButton(onClick = { url = "" }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear), modifier = Modifier.size(18.dp))
+                                    }
+                                } else {
+                                    IconButton(onClick = {
+                                        val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+                                            ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                        if (clip.isNotBlank()) url = clip
+                                    }) {
+                                        Icon(Icons.Rounded.ContentPaste, contentDescription = stringResource(R.string.clone_paste_btn), modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            },
                             singleLine = true,
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth(),
                         )
 
                         if (snap.busy) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape))
+                            LinearProgressIndicator(Modifier.fillMaxWidth().height(SoraTokens.ProgressThin).clip(CircleShape))
                             OutlinedButton(
                                 onClick = { NativeCore.projectCloneStop() },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),

@@ -217,9 +217,10 @@ fun AgentChatScreen(
                 }
                 "/review" -> { inputText = ""; onOpenReview(); return }
                 "/skills", "/memory" -> { inputText = ""; onOpenLibrary(); return }
+                "/settings" -> { inputText = ""; onOpenSettings(); return }
                 "/clear" -> { inputText = ""; createNewSession(cur.mode); return }
                 "/help" -> {
-                    Toast.makeText(context, "/plan /build /compact /review /skills /memory /clear", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "/plan /build /compact /review /skills /memory /settings /clear", Toast.LENGTH_LONG).show()
                     inputText = ""; return
                 }
             }
@@ -395,6 +396,9 @@ fun AgentChatScreen(
                         Text("$changeCount")
                     }
                 }
+                IconButton(onClick = { createNewSession(cur?.mode ?: "build") }) {
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.agent_new_chat))
+                }
                 IconButton(onClick = { loadSessionsList(); showHistory = true }) {
                     Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.agent_history))
                 }
@@ -411,6 +415,39 @@ fun AgentChatScreen(
                 }
             },
         )
+
+        // Quick AI shortcut strip (New chat, Compact, Review, Library, Settings)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CompactOutlinedButton(
+                text = stringResource(R.string.agent_quick_new),
+                icon = Icons.Rounded.Add,
+                onClick = { createNewSession(cur?.mode ?: "build") },
+            )
+            CompactOutlinedButton(
+                text = stringResource(R.string.agent_quick_compact),
+                icon = Icons.Rounded.Refresh,
+                enabled = (cur?.messages?.isNotEmpty() == true) && !turn.busy,
+                onClick = { sendText("/compact") },
+            )
+            CompactOutlinedButton(
+                text = if (changeCount > 0) "${stringResource(R.string.agent_quick_review)} ($changeCount)" else stringResource(R.string.agent_quick_review),
+                icon = Icons.Rounded.Difference,
+                onClick = onOpenReview,
+            )
+            CompactOutlinedButton(
+                text = stringResource(R.string.agent_quick_library),
+                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                onClick = onOpenLibrary,
+            )
+            CompactOutlinedButton(
+                text = stringResource(R.string.agent_quick_settings),
+                icon = Icons.Rounded.Settings,
+                onClick = onOpenSettings,
+            )
+        }
 
         // Mode & context meter row
         val ctxColor = when {
@@ -747,8 +784,13 @@ fun AgentChatScreen(
         // Slash command chips while typing "/"
         if (inputText.startsWith("/") && !inputText.contains(" ")) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("/plan", "/build", "/compact", "/review", "/skills", "/memory", "/clear", "/help").forEach { cmd ->
-                    FilterChip(selected = false, onClick = { sendText(cmd) }, label = { Text(cmd) })
+                listOf("/plan", "/build", "/compact", "/review", "/skills", "/memory", "/settings", "/clear", "/help").forEach { cmd ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { sendText(cmd) },
+                        label = { Text(cmd, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                        modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
+                    )
                 }
             }
         }
@@ -758,7 +800,7 @@ fun AgentChatScreen(
             IconButton(onClick = { fileAttachLauncher.launch(arrayOf("*/*")) }) {
                 Icon(Icons.Rounded.AttachFile, contentDescription = stringResource(R.string.agent_attach))
             }
-            TextButton(onClick = { showFilePicker = true }, modifier = Modifier.height(44.dp)) { Text("@") }
+            TextButton(onClick = { showFilePicker = true }, modifier = Modifier.heightIn(min = 40.dp)) { Text("@") }
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },

@@ -1,15 +1,18 @@
 package com.sora.ide
 
 import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,8 +26,11 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +62,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -70,9 +77,12 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
     val providers = remember { NativeCore.agentProviders() }
 
     var settings by remember { mutableStateOf(AgentSettings()) }
+    var savedSnapshot by remember { mutableStateOf(AgentSettings()) }
     var apiKeyDraft by remember { mutableStateOf("") }
+    var showApiKey by remember { mutableStateOf(false) }
     var hasStoredKey by remember { mutableStateOf(false) }
     var modelSearch by remember { mutableStateOf("") }
+    var modelCapFilter by remember { mutableStateOf("all") }
     var discoveredModels by remember { mutableStateOf<List<AgentModelSpec>>(emptyList()) }
     var ctxText by remember { mutableStateOf("200000") }
     var maxTokText by remember { mutableStateOf("8192") }
@@ -84,11 +94,13 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
     fun loadForProvider(pId: String) {
         hasStoredKey = SecretStore.hasAiApiKey(context, pId)
         apiKeyDraft = ""
+        showApiKey = false
     }
 
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) { NativeCore.agentSettingsGet() }
         settings = loaded
+        savedSnapshot = loaded
         ctxText = loaded.contextWindow.toString()
         maxTokText = loaded.maxTokens.toString()
         priceInText = loaded.inputPricePerM?.toString().orEmpty()
@@ -107,23 +119,38 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
             val res = withContext(Dispatchers.IO) { NativeCore.agentSettingsSave(merged) }
             res.onSuccess {
                 settings = it
+                savedSnapshot = it
                 if (apiKeyDraft.isNotBlank()) {
                     SecretStore.setAiApiKey(context, it.providerId, apiKeyDraft)
                     loadForProvider(it.providerId)
                 }
                 Toast.makeText(context, context.getString(R.string.agent_saved_toast), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                Toast.makeText(context, err.message ?: "Error", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, err.message ?: context.getString(R.string.status_error), Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     val activeProvider = providers.find { it.id == settings.providerId }
-    val modelList = remember(activeProvider, discoveredModels, modelSearch) {
+    val modelList = remember(activeProvider, discoveredModels, modelSearch, modelCapFilter) {
         val base = (discoveredModels + activeProvider?.models.orEmpty()).distinctBy { it.id }
         val q = modelSearch.trim().lowercase()
-        if (q.isEmpty()) base else base.filter { it.id.lowercase().contains(q) || it.label.lowercase().contains(q) }
+        base.filter { m ->
+            val capOk = when (modelCapFilter) {
+                "img" -> m.supportsImages
+                "reason" -> m.supportsReasoning
+                else -> true
+            }
+            val qOk = q.isEmpty() || m.id.lowercase().contains(q) || m.label.lowercase().contains(q)
+            capOk && qOk
+        }
     }
+    val hasUnsavedChanges = apiKeyDraft.isNotBlank() ||
+        settings != savedSnapshot ||
+        (ctxText.toIntOrNull() ?: settings.contextWindow) != savedSnapshot.contextWindow ||
+        (maxTokText.toIntOrNull() ?: settings.maxTokens) != savedSnapshot.maxTokens ||
+        priceInText.toDoubleOrNull() != savedSnapshot.inputPricePerM ||
+        priceOutText.toDoubleOrNull() != savedSnapshot.outputPricePerM
 
     ResponsiveColumn(
         modifier = Modifier
@@ -137,9 +164,10 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                 subtitle = stringResource(R.string.agent_settings_desc),
                 onBack = onBack,
                 actions = {
-                    Button(onClick = { persist(settings) }) {
-                        Text(stringResource(R.string.ws_save))
-                    }
+                    CompactPrimaryButton(
+                        text = stringResource(R.string.ws_save),
+                        onClick = { persist(settings) },
+                    )
                 },
             )
 
@@ -150,14 +178,14 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ExpressiveIconBadge(
                         icon = Icons.Rounded.AutoAwesome,
                         tint = MaterialTheme.colorScheme.primary,
-                        size = 44.dp,
+                        size = 38.dp,
                     )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             activeProvider?.name ?: settings.providerId.ifBlank { stringResource(R.string.agent_provider) },
                             style = MaterialTheme.typography.titleMedium,
@@ -173,11 +201,14 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (hasUnsavedChanges) {
+                        StatusChip(stringResource(R.string.agent_unsaved_badge), StatusTone.Warning)
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(SoraTokens.RowGap))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     StatusChip(settings.protocol.uppercase(), StatusTone.Info)
                     StatusChip(
@@ -203,8 +234,8 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
 
             SectionHeader(stringResource(R.string.agent_provider))
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(SoraTokens.CardPadding), verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         providers.forEach { p ->
                             FilterChip(
                                 selected = settings.providerId == p.id,
@@ -222,7 +253,8 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                                     ctxText = settings.contextWindow.toString()
                                     loadForProvider(p.id)
                                 },
-                                label = { Text(p.name) },
+                                label = { Text(p.name, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
                             )
                         }
                     }
@@ -239,6 +271,7 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                         onValueChange = { settings = settings.copy(baseUrl = it) },
                         label = { Text(stringResource(R.string.agent_server_url)) },
                         singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth(),
                     )
 
@@ -250,19 +283,30 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                             Text(if (hasStoredKey) stringResource(R.string.agent_api_key_saved) else "sk-…")
                         },
                         leadingIcon = { Icon(Icons.Rounded.Key, null, Modifier.size(18.dp)) },
-                        visualTransformation = PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showApiKey = !showApiKey }) {
+                                Icon(
+                                    if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = stringResource(R.string.agent_key_toggle_desc),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        },
+                        visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
                         singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (hasStoredKey) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             StatusChip(stringResource(R.string.agent_api_key_saved), StatusTone.Success)
-                            TextButton(onClick = {
-                                SecretStore.clearAiApiKey(context, settings.providerId)
-                                hasStoredKey = false
-                            }) {
-                                Text(stringResource(R.string.agent_api_key_clear), color = MaterialTheme.colorScheme.error)
-                            }
+                            CompactTextButton(
+                                text = stringResource(R.string.agent_api_key_clear),
+                                onClick = {
+                                    SecretStore.clearAiApiKey(context, settings.providerId)
+                                    hasStoredKey = false
+                                },
+                            )
                         }
                     }
 
@@ -279,22 +323,26 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                                 if (res.models.isNotEmpty()) discoveredModels = res.models
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         if (testing) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(6.dp))
                         } else {
-                            Icon(Icons.Rounded.NetworkCheck, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.NetworkCheck, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
                         }
                         Text(stringResource(R.string.agent_test_conn))
                     }
 
                     testResult?.let { tr ->
+                        val body = if (tr.ok && tr.models.isNotEmpty()) {
+                            "${tr.message}\n${stringResource(R.string.agent_conn_models_found, tr.models.size)}"
+                        } else tr.message
                         BannerCard(
-                            title = if (tr.ok) "Connected (${tr.latencyMs} ms)" else stringResource(R.string.status_error),
-                            body = tr.message,
+                            title = if (tr.ok) stringResource(R.string.agent_conn_ok, tr.latencyMs) else stringResource(R.string.status_error),
+                            body = body,
                             tone = if (tr.ok) StatusTone.Success else StatusTone.Error,
                             icon = if (tr.ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
                         )
@@ -302,14 +350,18 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            SectionHeader(stringResource(R.string.agent_model))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                SectionHeader(stringResource(R.string.agent_model))
+                StatusChip(stringResource(R.string.agent_models_count, modelList.size), StatusTone.Neutral)
+            }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(SoraTokens.CardPadding), verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                     OutlinedTextField(
                         value = settings.modelId,
                         onValueChange = { settings = settings.copy(modelId = it) },
                         label = { Text(stringResource(R.string.agent_model)) },
                         singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -318,9 +370,24 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                         label = { Text(stringResource(R.string.agent_model_search)) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)) },
                         singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    modelList.take(12).forEach { m ->
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            "all" to R.string.agent_model_filter_all,
+                            "img" to R.string.agent_model_filter_img,
+                            "reason" to R.string.agent_model_filter_reason,
+                        ).forEach { (id, res) ->
+                            FilterChip(
+                                selected = modelCapFilter == id,
+                                onClick = { modelCapFilter = id },
+                                label = { Text(stringResource(res), style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
+                            )
+                        }
+                    }
+                    modelList.take(15).forEach { m ->
                         val selected = m.id == settings.modelId
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -332,7 +399,7 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
-                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -351,14 +418,58 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            SectionHeader(stringResource(R.string.agent_reasoning_level))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                SectionHeader(stringResource(R.string.agent_reasoning_level))
+                CompactTextButton(
+                    text = stringResource(R.string.agent_reset_defaults),
+                    icon = Icons.Rounded.RestartAlt,
+                    onClick = {
+                        settings = settings.copy(
+                            reasoningLevel = "auto",
+                            contextWindow = 200000,
+                            maxTokens = 8192,
+                            autoCompactPct = 80,
+                        )
+                        ctxText = "200000"
+                        maxTokText = "8192"
+                    },
+                )
+            }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(SoraTokens.CardPadding), verticalArrangement = Arrangement.spacedBy(SoraTokens.CardGap)) {
                     ConnectedChoiceGroup(
                         options = listOf("auto" to "Auto", "low" to "Low", "medium" to "Med", "high" to "High"),
                         selected = settings.reasoningLevel,
                         onSelect = { settings = settings.copy(reasoningLevel = it) },
                     )
+                    Text(stringResource(R.string.agent_ctx_presets), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(32000 to "32k", 64000 to "64k", 128000 to "128k", 200000 to "200k", 1000000 to "1M").forEach { (valInt, lbl) ->
+                            FilterChip(
+                                selected = ctxText.toIntOrNull() == valInt,
+                                onClick = {
+                                    ctxText = valInt.toString()
+                                    settings = settings.copy(contextWindow = valInt)
+                                },
+                                label = { Text(lbl, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
+                            )
+                        }
+                    }
+                    Text(stringResource(R.string.agent_tok_presets), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(2048 to "2k", 4096 to "4k", 8192 to "8k", 16384 to "16k", 32768 to "32k").forEach { (valInt, lbl) ->
+                            FilterChip(
+                                selected = maxTokText.toIntOrNull() == valInt,
+                                onClick = {
+                                    maxTokText = valInt.toString()
+                                    settings = settings.copy(maxTokens = valInt)
+                                },
+                                label = { Text(lbl, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                modifier = Modifier.heightIn(min = SoraTokens.ChipMinHeight),
+                            )
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = ctxText,
@@ -366,6 +477,7 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                             label = { Text(stringResource(R.string.agent_context_window)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
@@ -374,6 +486,7 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                             label = { Text(stringResource(R.string.agent_max_tokens)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -391,6 +504,7 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                             label = { Text(stringResource(R.string.agent_price_in)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
@@ -399,13 +513,38 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                             label = { Text(stringResource(R.string.agent_price_out)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.weight(1f),
                         )
                     }
                 }
             }
 
-            SectionHeader(stringResource(R.string.agent_saved_perms, settings.savedPermissions.size))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                SectionHeader(stringResource(R.string.agent_saved_perms, settings.savedPermissions.size))
+                if (settings.savedPermissions.isNotEmpty()) {
+                    CompactTextButton(
+                        text = stringResource(R.string.agent_revoke_all),
+                        onClick = {
+                            scope.launch {
+                                var cur = settings
+                                cur.savedPermissions.forEach { p ->
+                                    withContext(Dispatchers.IO) { NativeCore.agentPermissionRevoke(p.id) }
+                                        .onSuccess { cur = it }
+                                }
+                                settings = cur
+                                savedSnapshot = cur
+                            }
+                        },
+                    )
+                }
+            }
+            BannerCard(
+                title = stringResource(if (autoApproveAny) R.string.agent_safety_warn else R.string.agent_safety_safe),
+                body = stringResource(R.string.agent_safety_locked_note),
+                tone = if (autoApproveAny) StatusTone.Warning else StatusTone.Success,
+                icon = if (autoApproveAny) Icons.Rounded.Warning else Icons.Rounded.Security,
+            )
             SegmentedCard {
                 SegmentedRow(
                     title = stringResource(R.string.agent_no_ask_cmd),
@@ -429,7 +568,7 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
             }
 
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(SoraTokens.CardPadding), verticalArrangement = Arrangement.spacedBy(SoraTokens.RowGap)) {
                     if (settings.savedPermissions.isEmpty()) {
                         Text(stringResource(R.string.agent_no_perms), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
@@ -443,7 +582,7 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                                 TextButton(onClick = {
                                     scope.launch {
                                         val res = withContext(Dispatchers.IO) { NativeCore.agentPermissionRevoke(perm.id) }
-                                        res.onSuccess { settings = it }
+                                        res.onSuccess { settings = it; savedSnapshot = it }
                                     }
                                 }) {
                                     Icon(Icons.Rounded.Delete, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
@@ -455,12 +594,15 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = { persist(settings) }, modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { persist(settings) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = SoraTokens.PrimaryCtaHeight),
+            ) {
                 Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.ws_save))
             }
+            Spacer(Modifier.height(SoraTokens.CardGap))
         }
     }
 }
