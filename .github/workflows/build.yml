@@ -86,10 +86,37 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Run unit tests and build Debug APK
-        run: gradle testDebugUnitTest assembleDebug --stacktrace
+      - name: Verify release signing secrets & decode keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "${ANDROID_KEYSTORE_BASE64}" ]] || missing+=("ANDROID_KEYSTORE_BASE64")
+          [[ -n "${ANDROID_KEYSTORE_PASSWORD}" ]] || missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [[ -n "${ANDROID_KEY_ALIAS}" ]] || missing+=("ANDROID_KEY_ALIAS")
+          [[ -n "${ANDROID_KEY_PASSWORD}" ]] || missing+=("ANDROID_KEY_PASSWORD")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing required GitHub Actions secrets for signed public release APK: ${missing[*]}"
+            echo "Add all 4 secrets under Settings -> Secrets and variables -> Actions. Debug/unsigned APKs are never published." >&2
+            exit 1
+          fi
+          KS_PATH="${RUNNER_TEMP}/sora-release.jks"
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '\n\r ' | base64 -d > "${KS_PATH}"
+          chmod 600 "${KS_PATH}"
+          echo "ANDROID_KEYSTORE_PATH=${KS_PATH}" >> "${GITHUB_ENV}"
 
-      - name: Package & verify APK artifact
+      - name: Run unit tests and build signed Release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle testDebugUnitTest assembleRelease --stacktrace
+
+      - name: Package & verify signed Release APK
         id: pkg
         run: |
           set -euo pipefail
@@ -108,13 +135,21 @@ jobs:
             RELEASE_TAG="latest-dev"
             FILE_TAG="v${VERSION_NAME}-${GITHUB_SHA::7}"
             IS_PRERELEASE="true"
-            RELEASE_TITLE="sora.ide latest build (v${VERSION_NAME} - ${GITHUB_REF_NAME})"
+            RELEASE_TITLE="sora.ide latest release build (v${VERSION_NAME} - ${GITHUB_REF_NAME})"
           fi
 
-          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
-          APK_NAME="sora-ide-${FILE_TAG}-debug.apk"
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          if [[ ! -f "$APK_SRC" ]]; then
+            echo "::error::Expected signed release APK at ${APK_SRC} (refusing to package unsigned or debug APK)." >&2
+            exit 1
+          fi
+          APK_NAME="sora-ide-${FILE_TAG}-release.apk"
           mkdir -p dist
           cp "$APK_SRC" "dist/${APK_NAME}"
+
+          # Verify APK signature for public installation
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "dist/${APK_NAME}"
 
           # Sanity-check required native libraries for both ABIs are packaged
           for entry in \
@@ -146,23 +181,23 @@ jobs:
 
           - **File:** \`${APK_NAME}\` (${APK_SIZE})
           - **SHA-256:** \`${APK_SHA256}\`
-          - **ABIs:** \`arm64-v8a\`, \`armeabi-v7a\` (Rust core + PRoot native libs verified)
+          - **ABIs:** \`arm64-v8a\`, \`armeabi-v7a\` (Rust core + PRoot + static \`aapt2\` verified)
           - **Ref:** \`${GITHUB_REF_NAME}\` (\`${GITHUB_SHA::7}\`)
-          - **Signing:** Debug-signed APK (installable directly on Android; release keystore signing not yet configured in CI)
+          - **Build type:** Signed release APK (R8 minified & resource-shrunk; verified with \`apksigner\`)
 
-          ### Included in this build (Phases 1–4 + UI Overhaul)
-          - Rust \`sora-core\` engine linked via JNI for both \`arm64-v8a\` and \`armeabi-v7a\`
-          - Ubuntu 24.04 PRoot environment setup, self-test, network check, and Termux terminal with quick commands
-          - Toolchain manager (JDK 8–25, Gradle, Kotlin, Android SDK/build-tools, NDK, CMake, Ninja, LSPs) with compatibility checks
-          - 9 Android project templates (plus 3 disabled future platform cards), Git clone, hardened zip/folder import
-          - File manager and \`sora-editor\` workspace with 36 TextMate grammars and conflict detection
-          - Expressive Material 3 UI overhaul across all screens with dark startup theme fix
+          ### Included in this build (Phases 1–10 + Material 3 Compact UI)
+          - Rust \`sora-core\` engine (151 JNI exports) for \`arm64-v8a\` and \`armeabi-v7a\`
+          - Ubuntu 24.04 PRoot setup, Termux terminal, toolchain & LSP manager with compact 360dp-friendly Setup screen
+          - 9 Android templates, Git clone, hardened zip/folder import, file manager & \`sora-editor\` (36 grammars)
+          - Foreground Gradle builds, signing/verification, Git, Find & Replace, Local history, layout/Compose/Web preview, resources, Maven deps & modules
+          - Lossless 3-way \`SoraIDE-Projects\` storage sync and in-project AI agent (11 providers, 28 tools, review, library & native visuals)
+          - Material 3 Expressive UI/UX upgrades across Home, Settings, Diagnostics, About & AI Agent screens
           EOF
 
-      - name: Upload APK artifact
+      - name: Upload signed Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sora-ide-debug
+          name: sora-ide-release
           path: dist/*
           if-no-files-found: error
 
@@ -202,3 +237,7 @@ jobs:
               --notes-file "${RUNNER_TEMP}/release-notes.md" \
               "${CREATE_FLAGS[@]}"
           fi
+
+      - name: Clean up decoded keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/sora-release.jks"

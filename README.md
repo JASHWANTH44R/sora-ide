@@ -130,20 +130,32 @@ bash tools/build-rust.sh
 # 3. Download and verify PRoot + statically linked aapt2 native libraries
 bash tools/fetch-proot.sh
 
-# 4. Run JVM unit tests and build the Debug APK
-gradle testDebugUnitTest assembleDebug
+# 4. Run JVM unit tests and build the Release APK (R8 minified & resource-shrunk)
+gradle testDebugUnitTest assembleRelease
 ```
 
-Output APK: `app/build/outputs/apk/debug/app-debug.apk`
+Output APK: `app/build/outputs/apk/release/app-release.apk` (when signing env vars are set) or `app-release-unsigned.apk` (local unsigned check).
+
+### Public Release Signing (GitHub Secrets)
+
+CI only publishes **signed release APKs** (no debug APKs, no unsigned APKs). Configure these 4 repository secrets under **Settings → Secrets and variables → Actions**:
+
+| Secret | Description |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded release `.jks` keystore (`base64 -w0 release.jks`) |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Signing key alias |
+| `ANDROID_KEY_PASSWORD` | Signing key password |
 
 ## Verification Status
 
 Automated checks verified in the build environment:
-- Rust unit & integration tests: `60/60` passing + `1/1` `template_smoke` (zero warnings)
+- Rust unit & integration tests: `60/60` passing + `1/1` `template_smoke` (`cargo clippy`: `0` errors, `24` style warnings in lib / `26` in lib+tests)
 - JNI symbol parity: `151/151` exact match across `arm64-v8a` and `armeabi-v7a`
+- `strings.xml`: `919` entries, `0` duplicates; `0` `TODO`/`FIXME`/`HACK`, `0` `println!` / `Log.d|i|w|e`
 - JVM unit tests (`CoreModelsTest`): `13/13` passing
-- Gradle `testDebugUnitTest assembleDebug`: passing (zero warnings/errors)
-- APK packaging check in CI: verifies `libsora_core.so`, `libproot.so`, and `libaapt2.so` for both ABIs
+- Gradle `testDebugUnitTest assembleRelease lintDebug`: passing (`0` lint errors/fatal, `105` warnings; R8 release APK `12.68 MB` with all 18 `.so` libs packaged across both ABIs)
+- APK packaging check in CI: verifies `apksigner verify --print-certs` plus `libsora_core.so`, `libproot.so`, and `libaapt2.so` for both ABIs
 
 Still requiring verification on a **real `arm64-v8a` Android device** (and `armeabi-v7a` compatibility check) per master prompt Section 13:
 - Fresh install to finished setup, including killing the app mid-download and resuming
