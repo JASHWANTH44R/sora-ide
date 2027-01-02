@@ -97,6 +97,32 @@ fun AgentReviewScreen(
             )
 
             if (changes.isNotEmpty()) {
+                val pendingCount = changes.count { it.status == "pending" || it.status == "partial" }
+                val keptCount = changes.count { it.status == "kept" }
+                val undoneCount = changes.count { it.status == "undone" }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricStatTile(
+                        label = stringResource(R.string.agent_review_pending),
+                        value = "$pendingCount",
+                        icon = Icons.Rounded.Difference,
+                        accent = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricStatTile(
+                        label = stringResource(R.string.agent_review_kept),
+                        value = "$keptCount",
+                        icon = Icons.Rounded.CheckCircle,
+                        accent = Color(0xFF15803D),
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricStatTile(
+                        label = stringResource(R.string.agent_review_undone),
+                        value = "$undoneCount",
+                        icon = Icons.Rounded.Restore,
+                        accent = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 ConnectedChoiceGroup(
                     options = listOf(0 to stringResource(R.string.agent_view_full), 1 to stringResource(R.string.agent_view_step)),
                     selected = viewMode,

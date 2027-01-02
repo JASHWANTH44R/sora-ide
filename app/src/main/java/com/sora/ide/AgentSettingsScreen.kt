@@ -143,6 +143,64 @@ fun AgentSettingsScreen(onBack: () -> Unit) {
                 },
             )
 
+            val isLocalProvider = settings.baseUrl.contains("localhost", ignoreCase = true) ||
+                settings.baseUrl.contains("127.0.0.1")
+            val autoApproveAny = settings.runCommandsWithoutAsking || settings.deleteWithoutAsking
+            HeroGradientCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ExpressiveIconBadge(
+                        icon = Icons.Rounded.AutoAwesome,
+                        tint = MaterialTheme.colorScheme.primary,
+                        size = 44.dp,
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            activeProvider?.name ?: settings.providerId.ifBlank { stringResource(R.string.agent_provider) },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            settings.modelId,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    StatusChip(settings.protocol.uppercase(), StatusTone.Info)
+                    StatusChip(
+                        stringResource(
+                            when {
+                                hasStoredKey -> R.string.agent_api_key_saved
+                                isLocalProvider -> R.string.agent_key_local
+                                else -> R.string.agent_key_missing
+                            },
+                        ),
+                        when {
+                            hasStoredKey -> StatusTone.Success
+                            isLocalProvider -> StatusTone.Neutral
+                            else -> StatusTone.Warning
+                        },
+                    )
+                    StatusChip(
+                        stringResource(if (autoApproveAny) R.string.agent_safety_warn else R.string.agent_safety_safe),
+                        if (autoApproveAny) StatusTone.Warning else StatusTone.Success,
+                    )
+                }
+            }
+
             SectionHeader(stringResource(R.string.agent_provider))
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

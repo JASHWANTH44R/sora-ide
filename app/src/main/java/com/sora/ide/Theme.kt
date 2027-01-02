@@ -269,22 +269,30 @@ fun ResponsiveColumn(
 @Composable
 fun SoraBrandMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(MaterialTheme.shapes.medium)
-            .background(
-                Brush.linearGradient(listOf(cs.primary, cs.tertiary)),
-            ),
-        contentAlignment = Alignment.Center,
+    val shape = RoundedCornerShape(size * 0.28f)
+    Surface(
+        modifier = modifier.size(size),
+        shape = shape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
     ) {
-        Text(
-            ">_",
-            color = cs.onPrimary,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = (size.value * 0.4f).sp,
-        )
+        Box(
+            modifier = Modifier
+                .background(
+                    Brush.linearGradient(
+                        listOf(cs.primary, cs.secondary, cs.tertiary),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                ">_",
+                color = cs.onPrimary,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = (size.value * 0.38f).sp,
+            )
+        }
     }
 }
 
@@ -657,3 +665,107 @@ fun EmptyStateCard(
         }
     }
 }
+
+@Composable
+fun ExpressiveIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    size: Dp = 40.dp,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(size * 0.30f)
+    Surface(
+        modifier = modifier.size(size),
+        shape = shape,
+        color = tint.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.24f)),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.52f))
+        }
+    }
+}
+
+@Composable
+fun MetricStatTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    sublabel: String? = null,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val content: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExpressiveIconBadge(icon = icon, tint = accent, size = 34.dp)
+                if (selected) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!sublabel.isNullOrBlank()) {
+                    Text(
+                        text = sublabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+    if (onClick != null) {
+        Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.large,
+            color = if (selected) accent.copy(alpha = 0.12f) else cs.surfaceContainerLow,
+            border = BorderStroke(
+                if (selected) 1.5.dp else 1.dp,
+                if (selected) accent.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.5f),
+            ),
+            onClick = onClick,
+            content = content,
+        )
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.large,
+            color = cs.surfaceContainerLow,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+            content = content,
+        )
+    }
+}
+

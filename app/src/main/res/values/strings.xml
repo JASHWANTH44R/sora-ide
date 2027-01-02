@@ -920,4 +920,69 @@
     <string name="agent_visual_title">Design &amp; diagram viewer</string>
     <string name="agent_visual_reset_zoom">Reset zoom</string>
     <string name="ws_ai">AI agent</string>
+
+    <!-- Material 3 UI/UX polish: Home, Settings, Diagnostics, About, AI Agent -->
+    <string name="home_quick_sync">Storage sync</string>
+    <string name="home_quick_ai">AI settings</string>
+    <string name="home_quick_signing">Signing</string>
+    <string name="home_quick_diag">Diagnostics</string>
+    <string name="home_diag_count_badge">%1$d events</string>
+
+    <string name="settings_hero_subtitle">Customize your workspace, toolchain, sync, and AI agent.</string>
+    <string name="settings_hero_appearance_btn">Appearance</string>
+    <string name="settings_group_build_storage">Build &amp; Storage</string>
+    <string name="settings_group_ai">AI Agent</string>
+
+    <string name="diag_kpi_total">Total</string>
+    <string name="diag_kpi_warnings">Warnings</string>
+    <string name="diag_kpi_errors">Errors</string>
+
+    <string name="about_share_btn">Share info</string>
+    <string name="about_copy_summary_btn">Copy summary</string>
+    <string name="about_stat_version">Version</string>
+    <string name="about_stat_build">Build %1$d</string>
+    <string name="about_stat_android">Android</string>
+    <string name="about_stat_api">API %1$d</string>
+    <string name="about_stat_abi">ABI</string>
+    <string name="about_stat_64bit">64-bit full</string>
+    <string name="about_stat_32bit">32-bit limited</string>
+    <string name="about_stat_engine">Native engine</string>
+    <string name="about_stat_jni">%1$d JNI</string>
+    <string name="about_stat_core_fmt">Rust core %1$s</string>
+    <string name="about_chip_api_range">API 26–36</string>
+    <string name="about_highlights_title">Platform highlights</string>
+    <string name="about_hl_linux_title">PRoot Linux &amp; Gradle</string>
+    <string name="about_hl_linux_desc">Ubuntu 24.04 LTS, SHA-256 verified installs, foreground BuildService &amp; TerminalService.</string>
+    <string name="about_hl_editor_title">Code editor &amp; tools</string>
+    <string name="about_hl_editor_desc">36+ languages, Find &amp; Replace, Local history, layout preview, resources, Maven deps &amp; LSP.</string>
+    <string name="about_hl_ship_title">Signing, Git &amp; sync</string>
+    <string name="about_hl_ship_desc">Encrypted keystore passwords, v1–v4 verification, in-app Git &amp; lossless 3-way storage sync.</string>
+    <string name="about_hl_ai_title">In-project AI agent</string>
+    <string name="about_hl_ai_desc">11 providers, 28 sandboxed tools, Plan/Build modes, hunk review &amp; native diagram viewer.</string>
+    <string name="about_developer_channel">Infinity Code Lab</string>
+    <string name="about_developer_badge">Creator</string>
+    <string name="about_open_btn">Open</string>
+    <string name="about_copy_link_desc">Copy link</string>
+    <string name="about_system_title">System info</string>
+    <string name="about_package_id">Package ID</string>
+    <string name="about_version_code">Version code</string>
+    <string name="about_device_model">Device</string>
+    <string name="about_tap_to_copy">Tap any row to copy</string>
+    <string name="about_footer">sora.ide • On-device Android IDE</string>
+    <string name="about_share_subject">sora.ide system info</string>
+
+    <string name="agent_safety_safe">Safe: asks first</string>
+    <string name="agent_safety_warn">Auto-approve active</string>
+    <string name="agent_key_missing">No key saved</string>
+    <string name="agent_key_local">Local / optional</string>
+    <string name="agent_review_pending">Pending</string>
+    <string name="agent_review_kept">Kept</string>
+    <string name="agent_review_undone">Undone</string>
+    <string name="agent_starter_label">Try asking</string>
+    <string name="agent_starter_explain">Explain project structure</string>
+    <string name="agent_starter_build">Check build errors</string>
+    <string name="agent_starter_a11y">Audit UI accessibility</string>
+    <string name="agent_lib_instructions">Instructions</string>
+    <string name="agent_lib_set">Set</string>
+    <string name="agent_lib_empty">Empty</string>
 </resources>

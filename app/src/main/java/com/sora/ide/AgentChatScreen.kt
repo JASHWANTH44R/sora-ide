@@ -413,32 +413,95 @@ fun AgentChatScreen(
         )
 
         // Mode & context meter row
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(
-                selected = cur?.mode == "plan",
-                onClick = {
-                    val sid = cur?.id ?: return@FilterChip
-                    scope.launch { withContext(Dispatchers.IO) { NativeCore.agentSessionSetMode(sid, "plan") }.onSuccess { session = it } }
-                },
-                label = { Text(stringResource(R.string.agent_mode_plan)) },
-            )
-            FilterChip(
-                selected = cur?.mode != "plan",
-                onClick = {
-                    val sid = cur?.id ?: return@FilterChip
-                    scope.launch { withContext(Dispatchers.IO) { NativeCore.agentSessionSetMode(sid, "build") }.onSuccess { session = it } }
-                },
-                label = { Text(stringResource(R.string.agent_mode_build)) },
-            )
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    stringResource(R.string.agent_tokens_fmt, totalTokens / 1000, ctxWindow / 1000) +
-                        if ((cur?.estimatedCostUsd ?: 0.0) > 0.0) " • ${stringResource(R.string.agent_cost_fmt, cur?.estimatedCostUsd ?: 0.0)}" else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LinearProgressIndicator(progress = { ctxFraction }, modifier = Modifier.width(96.dp).height(4.dp))
+        val ctxColor = when {
+            ctxFraction >= 0.85f -> MaterialTheme.colorScheme.error
+            ctxFraction >= 0.65f -> Color(0xFFD97706)
+            else -> MaterialTheme.colorScheme.primary
+        }
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Row(Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val isPlan = cur?.mode == "plan"
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (isPlan) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            onClick = {
+                                val sid = cur?.id ?: return@Surface
+                                scope.launch { withContext(Dispatchers.IO) { NativeCore.agentSessionSetMode(sid, "plan") }.onSuccess { session = it } }
+                            },
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.AutoAwesome,
+                                    null,
+                                    Modifier.size(14.dp),
+                                    tint = if (isPlan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    stringResource(R.string.agent_mode_plan),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isPlan) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isPlan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (!isPlan) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            onClick = {
+                                val sid = cur?.id ?: return@Surface
+                                scope.launch { withContext(Dispatchers.IO) { NativeCore.agentSessionSetMode(sid, "build") }.onSuccess { session = it } }
+                            },
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Build,
+                                    null,
+                                    Modifier.size(14.dp),
+                                    tint = if (!isPlan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    stringResource(R.string.agent_mode_build),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (!isPlan) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (!isPlan) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        stringResource(R.string.agent_tokens_fmt, totalTokens / 1000, ctxWindow / 1000) +
+                            if ((cur?.estimatedCostUsd ?: 0.0) > 0.0) " • ${stringResource(R.string.agent_cost_fmt, cur?.estimatedCostUsd ?: 0.0)}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (ctxFraction >= 0.85f) ctxColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator(
+                        progress = { ctxFraction },
+                        color = ctxColor,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.width(104.dp).height(6.dp).clip(RoundedCornerShape(50)),
+                    )
+                }
             }
         }
 
@@ -479,13 +542,50 @@ fun AgentChatScreen(
         ) {
             if (cur == null || (cur.messages.isEmpty() && !turn.busy)) {
                 item {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.AutoAwesome,
-                        title = stringResource(R.string.agent_empty_title),
-                        body = stringResource(R.string.agent_empty_body),
-                        actionLabel = stringResource(R.string.agent_settings),
-                        onAction = onOpenSettings,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = stringResource(R.string.agent_empty_title),
+                            body = stringResource(R.string.agent_empty_body),
+                            actionLabel = stringResource(R.string.agent_settings),
+                            onAction = onOpenSettings,
+                        )
+                        val starters = listOf(
+                            stringResource(R.string.agent_starter_explain),
+                            stringResource(R.string.agent_starter_build),
+                            stringResource(R.string.agent_starter_a11y),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                stringResource(R.string.agent_starter_label).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                starters.forEach { prompt ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            val isLocal = agentSettings.baseUrl.contains("localhost", ignoreCase = true) ||
+                                                agentSettings.baseUrl.contains("127.0.0.1")
+                                            if (SecretStore.hasAiApiKey(context, agentSettings.providerId) || isLocal) {
+                                                sendText(prompt)
+                                            } else {
+                                                inputText = prompt
+                                            }
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(15.dp)) },
+                                        label = { Text(prompt) },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 items(cur.messages, key = { it.id }) { msg ->

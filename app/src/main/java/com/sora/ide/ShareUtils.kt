@@ -35,6 +35,20 @@ object ShareUtils {
         }
     }
 
+    fun shareText(context: Context, subject: String, text: String) {
+        runCatching {
+            val safe = NativeCore.redact(text)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, safe)
+            }
+            context.startActivity(Intent.createChooser(intent, context.getString(R.string.share)))
+        }.onFailure {
+            Toast.makeText(context, context.getString(R.string.share_failed), Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun formatBytes(bytes: Long): String {
         if (bytes < 1024L) return "$bytes B"
         val kb = bytes / 1024.0

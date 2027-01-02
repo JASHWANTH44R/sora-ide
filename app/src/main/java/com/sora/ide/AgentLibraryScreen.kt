@@ -225,6 +225,36 @@ fun AgentLibraryScreen(
                 onBack = onBack,
             )
 
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricStatTile(
+                    label = stringResource(R.string.agent_lib_instructions),
+                    value = stringResource(if (instructions.isNotBlank()) R.string.agent_lib_set else R.string.agent_lib_empty),
+                    icon = Icons.Rounded.Edit,
+                    accent = MaterialTheme.colorScheme.primary,
+                    selected = tab == 0,
+                    onClick = { tab = 0 },
+                    modifier = Modifier.weight(1f),
+                )
+                MetricStatTile(
+                    label = stringResource(R.string.agent_tab_memory),
+                    value = "${memories.size}",
+                    icon = Icons.Rounded.Bookmark,
+                    accent = androidx.compose.ui.graphics.Color(0xFF0F766E),
+                    selected = tab == 1,
+                    onClick = { tab = 1 },
+                    modifier = Modifier.weight(1f),
+                )
+                MetricStatTile(
+                    label = stringResource(R.string.agent_tab_skills),
+                    value = "${skills.size}",
+                    icon = Icons.Rounded.Extension,
+                    accent = androidx.compose.ui.graphics.Color(0xFF7C3AED),
+                    selected = tab == 2,
+                    onClick = { tab = 2 },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
             ConnectedChoiceGroup(
                 options = listOf(
                     0 to stringResource(R.string.agent_tab_instructions),
