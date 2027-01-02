@@ -1,0 +1,513 @@
+package com.sora.ide
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class ArchCapabilities(val abi: String, val is64Bit: Boolean, val ubuntuArch: String, val fullToolchainSupported: Boolean, val unsupportedItems: List<String>, val summary: String)
+data class InitResult(val ok: Boolean, val coreVersion: String = "", val appVersion: String = "", val androidSdk: Int = 0, val capabilities: ArchCapabilities? = null, val linuxReady: Boolean = false, val error: String? = null)
+data class SelfTestCheck(val name: String, val passed: Boolean, val detail: String)
+data class NetworkCheckItem(val name: String, val url: String, val ok: Boolean, val latencyMs: Long, val detail: String)
+data class NetworkCheckReport(val allOk: Boolean, val items: List<NetworkCheckItem>, val recoveryHint: String?)
+data class LinuxStateSnapshot(val busy: Boolean = false, val ready: Boolean = false, val installedArchive: String? = null, val phase: String = "idle", val statusMessage: String = "", val progress: Float? = null, val bytesDownloaded: Long = 0L, val totalBytes: Long? = null, val bytesPerSec: Long = 0L, val filesExtracted: Long = 0L, val output: String = "", val error: String? = null, val recoveryHint: String? = null, val checks: List<SelfTestCheck> = emptyList(), val networkReport: NetworkCheckReport? = null)
+data class ProotLaunchSpec(val executable: String, val args: List<String>, val env: Map<String, String>, val cwd: String)
+data class QuickCommand(val id: String, val group: String, val title: String, val description: String, val command: String, val note: String?)
+data class TerminalPalette(val id: String, val name: String, val background: String, val foreground: String, val cursor: String)
+data class DiagnosticEvent(val id: Long, val timestampMs: Long, val severity: String, val category: String, val message: String, val recoveryHint: String?)
+data class LicenseEntry(val name: String, val version: String, val license: String, val source: String, val note: String)
+data class ToolVersionSpec(val version: String, val label: String, val recommended: Boolean, val sizeBytes: Long, val sourceKind: String, val archiveFormat: String, val url: String, val checksumAlgo: String, val note: String?)
+data class ToolSpec(val id: String, val name: String, val description: String, val stepOrder: Int, val requiresUbuntu: Boolean, val requiresAarch64: Boolean, val defaultVersion: String, val versions: List<ToolVersionSpec>)
+data class ToolchainCatalog(val agpBands: List<String> = emptyList(), val tools: List<ToolSpec> = emptyList())
+data class CompatibilityIssue(val severity: String, val title: String, val detail: String)
+data class CompatibilityReport(val blocked: Boolean, val issues: List<CompatibilityIssue>)
+data class InstalledTool(val toolId: String, val version: String, val installDir: String, val homeDir: String, val filesExtracted: Long, val sizeBytes: Long, val installedAtMs: Long)
+data class ToolchainManifest(val installed: Map<String, InstalledTool> = emptyMap(), val skipped: Set<String> = emptySet(), val selected: Map<String, String> = emptyMap(), val targetAgp: String = "8.11-8.13")
+data class LspTestResult(val toolId: String, val version: String, val ok: Boolean, val latencyMs: Long, val output: String)
+data class ToolchainStateSnapshot(val busy: Boolean = false, val activeToolId: String? = null, val activeVersion: String? = null, val queueDone: Int = 0, val queueTotal: Int = 0, val phase: String = "idle", val statusMessage: String = "", val progress: Float? = null, val bytesDownloaded: Long = 0L, val totalBytes: Long? = null, val bytesPerSec: Long = 0L, val filesExtracted: Long = 0L, val error: String? = null, val recoveryHint: String? = null, val output: String = "", val manifest: ToolchainManifest = ToolchainManifest(), val lastLspTest: LspTestResult? = null)
+
+// Phase 4 models
+data class TemplateSpec(val id: String, val name: String, val description: String, val kotlinOnly: Boolean, val minSdkFloor: Int, val comingSoon: Boolean, val category: String)
+data class ProjectRecord(
+    val id: String, val name: String, val packageName: String, val path: String,
+    val templateId: String, val language: String, val buildScript: String,
+    val minSdk: Int, val targetSdk: Int, val createdAtMs: Long, val lastOpenedMs: Long,
+    val openTabs: List<String>, val activeTab: String?,
+)
+data class CloneStateSnapshot(val busy: Boolean = false, val done: Boolean = false, val ok: Boolean = false, val url: String = "", val output: String = "", val error: String? = null, val project: ProjectRecord? = null)
+data class FsEntry(val name: String, val path: String, val isDir: Boolean, val sizeBytes: Long, val modifiedMs: Long, val isHidden: Boolean, val extension: String, val isImage: Boolean, val isTooLarge: Boolean)
+data class FileReadResult(val ok: Boolean, val path: String, val content: String, val sha256: String, val modifiedMs: Long, val languageId: String, val isImage: Boolean, val isBinary: Boolean, val isTooLarge: Boolean, val error: String?)
+data class FileWriteResult(val ok: Boolean, val conflict: String?, val diskSha256: String?, val diskContent: String?, val newSha256: String?, val modifiedMs: Long, val error: String?)
+
+// Phase 5 models
+data class BuildStage(val id: String, val label: String, val status: String, val elapsedMs: Long, val tasksRan: Int, val tasksUpToDate: Int, val tasksCached: Int)
+data class BuildProblem(val severity: String, val file: String, val line: Int, val col: Int, val message: String, val source: String)
+data class BuildArtifact(val path: String, val fileName: String, val kind: String, val sizeBytes: Long, val buildTimeMs: Long, val sha256: String, val signatures: List<String>)
+data class GradleTaskInfo(val name: String, val group: String, val description: String)
+data class AppLogEntry(val id: Long, val timestampMs: Long, val packageName: String, val level: String, val tag: String, val message: String, val stackTrace: String?)
+data class BuildStateSnapshot(
+    val busy: Boolean = false,
+    val done: Boolean = false,
+    val ok: Boolean = false,
+    val projectId: String = "",
+    val command: String = "assembleDebug",
+    val rebuild: Boolean = false,
+    val exitCode: Int? = null,
+    val elapsedMs: Long = 0L,
+    val statusMessage: String = "",
+    val error: String? = null,
+    val recoveryHint: String? = null,
+    val rawOutput: String = "",
+    val stages: List<BuildStage> = emptyList(),
+    val ranTotal: Int = 0,
+    val upToDateTotal: Int = 0,
+    val cachedTotal: Int = 0,
+    val problems: List<BuildProblem> = emptyList(),
+    val artifact: BuildArtifact? = null,
+    val tasksLoading: Boolean = false,
+    val tasksError: String? = null,
+    val allTasks: List<GradleTaskInfo> = emptyList(),
+)
+
+object NativeCore {
+    @Volatile private var loadError: String? = null
+    init { runCatching { System.loadLibrary("sora_core") }.onFailure { loadError = it.message ?: it.javaClass.simpleName } }
+    val isLoaded: Boolean get() = loadError == null
+
+    fun init(filesDir: String, cacheDir: String, nativeLibDir: String, abi: String, is64Bit: Boolean, androidSdk: Int, appVersion: String): InitResult {
+        loadError?.let { return InitResult(ok = false, error = "libsora_core.so failed to load: $it") }
+        return runCatching { parseInitResult(nativeInit(filesDir, cacheDir, nativeLibDir, abi, is64Bit, androidSdk, appVersion)) }
+            .getOrElse { InitResult(ok = false, error = it.message ?: it.javaClass.simpleName) }
+    }
+    fun getCapabilities(): ArchCapabilities? = if (!isLoaded) null else runCatching { parseCapabilities(JSONObject(nativeGetCapabilities())) }.getOrNull()
+    fun normalizeConfig(json: String): String = if (!isLoaded) json else runCatching { nativeNormalizeConfig(json) }.getOrDefault(json)
+    fun normalizeEditorConfig(json: String): String = if (!isLoaded) json else runCatching { nativeNormalizeEditorConfig(json) }.getOrDefault(json)
+
+    fun linuxSnapshot(): LinuxStateSnapshot = if (!isLoaded) LinuxStateSnapshot(error = loadError) else runCatching { parseLinuxSnapshot(nativeLinuxSnapshot()) }.getOrElse { LinuxStateSnapshot(error = it.message) }
+    fun linuxInstall(fastProot: Boolean): LinuxStateSnapshot = if (!isLoaded) LinuxStateSnapshot(error = loadError) else runCatching { parseLinuxSnapshot(nativeLinuxInstall(fastProot)) }.getOrElse { LinuxStateSnapshot(error = it.message) }
+    fun linuxSelfTest(fastProot: Boolean): LinuxStateSnapshot = if (!isLoaded) LinuxStateSnapshot(error = loadError) else runCatching { parseLinuxSnapshot(nativeLinuxSelfTest(fastProot)) }.getOrElse { LinuxStateSnapshot(error = it.message) }
+    fun linuxNetworkCheck(): LinuxStateSnapshot = if (!isLoaded) LinuxStateSnapshot(error = loadError) else runCatching { parseLinuxSnapshot(nativeLinuxNetworkCheck()) }.getOrElse { LinuxStateSnapshot(error = it.message) }
+    fun linuxStop() { if (isLoaded) runCatching { nativeLinuxStop() } }
+    fun linuxClearOutput() { if (isLoaded) runCatching { nativeLinuxClearOutput() } }
+
+    fun buildShellSpec(cmd: List<String>, fastProot: Boolean): Result<ProotLaunchSpec> {
+        if (!isLoaded) return Result.failure(IllegalStateException(loadError ?: "Native core not loaded"))
+        return runCatching {
+            val obj = JSONObject(nativeBuildShellSpec(JSONArray(cmd).toString(), fastProot))
+            if (obj.has("ok") && !obj.getBoolean("ok")) error(obj.optString("error", "Failed building PRoot command"))
+            val argsArr = obj.getJSONArray("args")
+            val envArr = obj.getJSONArray("env")
+            val envMap = LinkedHashMap<String, String>()
+            for (i in 0 until envArr.length()) envArr.getJSONArray(i).let { envMap[it.getString(0)] = it.getString(1) }
+            ProotLaunchSpec(obj.getString("executable"), List(argsArr.length()) { argsArr.getString(it) }, envMap, obj.getString("cwd"))
+        }
+    }
+
+    fun quickCommands(): List<QuickCommand> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeQuickCommands())
+        List(arr.length()) { i -> arr.getJSONObject(i).let { QuickCommand(it.getString("id"), it.getString("group"), it.getString("title"), it.getString("description"), it.getString("command"), it.optString("note").takeIf { n -> n.isNotEmpty() && n != "null" }) } }
+    }.getOrDefault(emptyList())
+
+    fun terminalPalettes(): List<TerminalPalette> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeTerminalPalettes())
+        List(arr.length()) { i -> arr.getJSONObject(i).let { TerminalPalette(it.getString("id"), it.getString("name"), it.getString("background"), it.getString("foreground"), it.getString("cursor")) } }
+    }.getOrDefault(emptyList())
+
+    fun sanitizeTerminalInput(text: String, appendEnter: Boolean): Result<String> = if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+        val obj = JSONObject(nativeSanitizeTerminalInput(text, appendEnter))
+        if (!obj.optBoolean("ok", false)) error(obj.optString("error", "Invalid input"))
+        obj.getString("payload")
+    }
+
+    fun diagnosticsList(severityFilter: String = "all"): List<DiagnosticEvent> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeDiagnosticsList(severityFilter))
+        List(arr.length()) { i -> arr.getJSONObject(i).let { DiagnosticEvent(it.getLong("id"), it.getLong("timestamp_ms"), it.getString("severity"), it.getString("category"), it.getString("message"), it.optString("recovery_hint").takeIf { h -> h.isNotEmpty() && h != "null" }) } }
+    }.getOrDefault(emptyList())
+    fun recordDiagnostic(severity: String, category: String, message: String, hint: String = "") { if (isLoaded) runCatching { nativeDiagnosticsRecord(severity, category, message, hint) } }
+    fun exportDiagnostics(): String = if (!isLoaded) "Native core unavailable: $loadError" else runCatching { nativeDiagnosticsExport() }.getOrDefault("Failed exporting diagnostics.")
+    fun clearDiagnostics() { if (isLoaded) runCatching { nativeDiagnosticsClear() } }
+    fun redact(text: String): String = if (!isLoaded) text else runCatching { nativeRedact(text) }.getOrDefault(text)
+    fun licenses(): List<LicenseEntry> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeLicenses())
+        List(arr.length()) { i -> arr.getJSONObject(i).let { LicenseEntry(it.getString("name"), it.getString("version"), it.getString("license"), it.getString("source"), it.getString("note")) } }
+    }.getOrDefault(emptyList())
+
+    // Phase 3
+    fun toolchainCatalog(): ToolchainCatalog = if (!isLoaded) ToolchainCatalog() else runCatching { parseToolchainCatalog(nativeToolchainCatalog()) }.getOrDefault(ToolchainCatalog())
+    fun toolchainSnapshot(): ToolchainStateSnapshot = if (!isLoaded) ToolchainStateSnapshot(error = loadError) else runCatching { parseToolchainSnapshot(nativeToolchainSnapshot()) }.getOrElse { ToolchainStateSnapshot(error = it.message) }
+    fun toolchainSelect(toolId: String, version: String): ToolchainStateSnapshot = if (!isLoaded) ToolchainStateSnapshot(error = loadError) else runCatching { parseToolchainSnapshot(nativeToolchainSelect(toolId, version)) }.getOrDefault(ToolchainStateSnapshot())
+    fun toolchainSetAgp(agpBand: String): ToolchainStateSnapshot = if (!isLoaded) ToolchainStateSnapshot(error = loadError) else runCatching { parseToolchainSnapshot(nativeToolchainSetAgp(agpBand)) }.getOrDefault(ToolchainStateSnapshot())
+    fun toolchainSkip(toolId: String, skipped: Boolean): ToolchainStateSnapshot = if (!isLoaded) ToolchainStateSnapshot(error = loadError) else runCatching { parseToolchainSnapshot(nativeToolchainSkip(toolId, skipped)) }.getOrDefault(ToolchainStateSnapshot())
+    fun toolchainCompatibility(): CompatibilityReport = if (!isLoaded) CompatibilityReport(false, emptyList()) else runCatching { parseCompatibility(nativeToolchainCompatibility()) }.getOrDefault(CompatibilityReport(false, emptyList()))
+    fun toolchainDependents(toolId: String): List<String> = if (!isLoaded) emptyList() else runCatching { JSONArray(nativeToolchainDependents(toolId)).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
+    fun toolchainInstall(itemsJson: String, fastProot: Boolean): ToolchainStateSnapshot = if (!isLoaded) ToolchainStateSnapshot(error = loadError) else runCatching { parseToolchainSnapshot(nativeToolchainInstall(itemsJson, fastProot)) }.getOrElse { ToolchainStateSnapshot(error = it.message) }
+    fun toolchainStop() { if (isLoaded) runCatching { nativeToolchainStop() } }
+    fun toolchainRemove(toolId: String): ToolchainStateSnapshot = if (!isLoaded) ToolchainStateSnapshot(error = loadError) else runCatching { parseToolchainSnapshot(nativeToolchainRemove(toolId)) }.getOrDefault(ToolchainStateSnapshot())
+    fun toolchainTestLsp(toolId: String, fastProot: Boolean): ToolchainStateSnapshot = if (!isLoaded) ToolchainStateSnapshot(error = loadError) else runCatching { parseToolchainSnapshot(nativeToolchainTestLsp(toolId, fastProot)) }.getOrDefault(ToolchainStateSnapshot())
+
+    // Phase 4
+    fun templatesCatalog(): List<TemplateSpec> = if (!isLoaded) emptyList() else runCatching { parseTemplatesCatalog(nativeTemplatesCatalog()) }.getOrDefault(emptyList())
+    fun projectsList(search: String = "", filter: String = "all", sort: String = "recent"): List<ProjectRecord> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeProjectsList(search, filter, sort))
+        List(arr.length()) { parseProject(arr.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+
+    fun projectCreate(appName: String, pkg: String, templateId: String, language: String, minSdk: Int, targetSdk: Int, buildScript: String): Result<ProjectRecord> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val req = JSONObject().apply {
+                put("app_name", appName); put("package_name", pkg); put("template_id", templateId)
+                put("language", language); put("min_sdk", minSdk); put("target_sdk", targetSdk); put("build_script", buildScript)
+            }
+            val o = JSONObject(nativeProjectCreate(req.toString()))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "Failed creating project"))
+            parseProject(o.getJSONObject("project"))
+        }
+
+    fun projectMarkOpened(id: String): ProjectRecord? = if (!isLoaded) null else runCatching {
+        val o = JSONObject(nativeProjectMarkOpened(id)); if (o.optBoolean("ok", false)) parseProject(o.getJSONObject("project")) else null
+    }.getOrNull()
+
+    fun projectSetTabs(id: String, tabs: List<String>, active: String?) {
+        if (isLoaded) runCatching { nativeProjectSetTabs(id, JSONArray(tabs).toString(), active.orEmpty()) }
+    }
+
+    fun projectRename(id: String, newName: String): Result<ProjectRecord> = projectResult { nativeProjectRename(id, newName) }
+    fun projectChangePackage(id: String, newPkg: String): Result<ProjectRecord> = projectResult { nativeProjectChangePackage(id, newPkg) }
+    fun projectDelete(id: String): Result<Unit> = runCatching {
+        val o = JSONObject(nativeProjectDelete(id)); if (!o.optBoolean("ok", false)) error(o.optString("error", "Delete failed"))
+    }
+    fun projectExportZip(id: String): Result<String> = runCatching {
+        val o = JSONObject(nativeProjectExportZip(id)); if (!o.optBoolean("ok", false)) error(o.optString("error", "Export failed")); o.getString("path")
+    }
+    fun projectImportZip(zipPath: String): Result<ProjectRecord> = projectResult { nativeProjectImportZip(zipPath) }
+    fun projectImportFolder(folderPath: String): Result<ProjectRecord> = projectResult { nativeProjectImportFolder(folderPath) }
+    fun projectClone(url: String, fastProot: Boolean): CloneStateSnapshot = if (!isLoaded) CloneStateSnapshot(done = true, error = loadError) else runCatching { parseCloneSnapshot(nativeProjectClone(url, fastProot)) }.getOrElse { CloneStateSnapshot(done = true, error = it.message) }
+    fun projectCloneSnapshot(): CloneStateSnapshot = if (!isLoaded) CloneStateSnapshot() else runCatching { parseCloneSnapshot(nativeProjectCloneSnapshot()) }.getOrDefault(CloneStateSnapshot())
+    fun projectCloneStop() { if (isLoaded) runCatching { nativeProjectCloneStop() } }
+
+    fun fsList(path: String, filter: String = "", sortBy: String = "name", showHidden: Boolean = false): Result<List<FsEntry>> = runCatching {
+        val o = JSONObject(nativeFsList(path, filter, sortBy, showHidden))
+        if (!o.optBoolean("ok", false)) error(o.optString("error", "Cannot list directory"))
+        val arr = o.getJSONArray("entries")
+        List(arr.length()) { parseFsEntry(arr.getJSONObject(it)) }
+    }
+    fun fsStat(path: String): Result<FsEntry> = runCatching {
+        val o = JSONObject(nativeFsStat(path)); if (!o.optBoolean("ok", false)) error(o.optString("error", "Stat failed")); parseFsEntry(o.getJSONObject("entry"))
+    }
+    fun fsCreateFile(parent: String, name: String): Result<String> = pathResult { nativeFsCreateFile(parent, name) }
+    fun fsCreateDir(parent: String, name: String): Result<String> = pathResult { nativeFsCreateDir(parent, name) }
+    fun fsRename(path: String, newName: String): Result<String> = pathResult { nativeFsRename(path, newName) }
+    fun fsCopy(src: String, destDir: String): Result<String> = pathResult { nativeFsCopy(src, destDir) }
+    fun fsMove(src: String, destDir: String): Result<String> = pathResult { nativeFsMove(src, destDir) }
+    fun fsDelete(path: String): Result<Unit> = runCatching {
+        val o = JSONObject(nativeFsDelete(path)); if (!o.optBoolean("ok", false)) error(o.optString("error", "Delete failed"))
+    }
+    fun fileRead(path: String): FileReadResult = if (!isLoaded) FileReadResult(false, path, "", "", 0, "plaintext", false, false, false, loadError) else runCatching { parseFileRead(nativeFileRead(path)) }.getOrElse { FileReadResult(false, path, "", "", 0, "plaintext", false, false, false, it.message) }
+    fun fileWrite(path: String, content: String, expectedSha256: String?, force: Boolean): FileWriteResult = if (!isLoaded) FileWriteResult(false, null, null, null, null, 0, loadError) else runCatching { parseFileWrite(nativeFileWrite(path, content, expectedSha256.orEmpty(), force)) }.getOrElse { FileWriteResult(false, null, null, null, null, 0, it.message) }
+    fun toggleComment(text: String, startLine: Int, endLine: Int, langId: String): String = if (!isLoaded) text else runCatching { nativeToggleComment(text, startLine, endLine, langId) }.getOrDefault(text)
+    fun formatCode(text: String, langId: String, tabWidth: Int): String = if (!isLoaded) text else runCatching { nativeFormatCode(text, langId, tabWidth) }.getOrDefault(text)
+
+    private inline fun projectResult(call: () -> String): Result<ProjectRecord> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val o = JSONObject(call()); if (!o.optBoolean("ok", false)) error(o.optString("error", "Operation failed")); parseProject(o.getJSONObject("project"))
+        }
+    private inline fun pathResult(call: () -> String): Result<String> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val o = JSONObject(call()); if (!o.optBoolean("ok", false)) error(o.optString("error", "Operation failed")); o.getString("path")
+        }
+
+    // Internal parsers
+    internal fun parseInitResult(raw: String): InitResult {
+        val obj = JSONObject(raw)
+        if (!obj.optBoolean("ok", false)) return InitResult(ok = false, error = obj.optString("error", "Unknown native error"))
+        return InitResult(true, obj.optString("core_version"), obj.optString("app_version"), obj.optInt("android_sdk"), obj.optJSONObject("capabilities")?.let(::parseCapabilities), obj.optBoolean("linux_ready", false))
+    }
+    internal fun parseCapabilities(obj: JSONObject): ArchCapabilities {
+        val items = obj.optJSONArray("unsupported_items")
+        return ArchCapabilities(obj.optString("abi"), obj.optBoolean("is_64bit"), obj.optString("ubuntu_arch"), obj.optBoolean("full_toolchain_supported"), if (items == null) emptyList() else List(items.length()) { items.getString(it) }, obj.optString("summary"))
+    }
+    internal fun parseLinuxSnapshot(raw: String): LinuxStateSnapshot {
+        val o = JSONObject(raw)
+        if (o.has("ok") && !o.optBoolean("ok", true)) return LinuxStateSnapshot(error = o.optString("error", "Unknown error"))
+        val checksArr = o.optJSONArray("checks")
+        val checks = if (checksArr == null) emptyList() else List(checksArr.length()) { i -> checksArr.getJSONObject(i).let { SelfTestCheck(it.getString("name"), it.getBoolean("passed"), it.getString("detail")) } }
+        val netReport = o.optJSONObject("network_report")?.let { nr ->
+            val arr = nr.optJSONArray("items")
+            NetworkCheckReport(nr.optBoolean("all_ok"), if (arr == null) emptyList() else List(arr.length()) { i -> arr.getJSONObject(i).let { NetworkCheckItem(it.getString("name"), it.getString("url"), it.getBoolean("ok"), it.optLong("latency_ms"), it.getString("detail")) } }, nr.optString("recovery_hint").takeIf { it.isNotEmpty() && it != "null" })
+        }
+        return LinuxStateSnapshot(o.optBoolean("busy"), o.optBoolean("ready"), o.optString("installed_archive").takeIf { it.isNotEmpty() && it != "null" }, o.optString("phase", "idle"), o.optString("status_message"), if (o.isNull("progress")) null else o.optDouble("progress").toFloat(), o.optLong("bytes_downloaded"), if (o.isNull("total_bytes")) null else o.optLong("total_bytes"), o.optLong("bytes_per_sec"), o.optLong("files_extracted"), o.optString("output"), o.optString("error").takeIf { it.isNotEmpty() && it != "null" }, o.optString("recovery_hint").takeIf { it.isNotEmpty() && it != "null" }, checks, netReport)
+    }
+    internal fun parseToolchainCatalog(raw: String): ToolchainCatalog {
+        val o = JSONObject(raw); val bArr = o.optJSONArray("agp_bands"); val tArr = o.optJSONArray("tools")
+        val tools = if (tArr == null) emptyList() else List(tArr.length()) { i ->
+            val t = tArr.getJSONObject(i); val vArr = t.getJSONArray("versions")
+            ToolSpec(t.getString("id"), t.getString("name"), t.getString("description"), t.optInt("step_order", i), t.optBoolean("requires_ubuntu", true), t.optBoolean("requires_aarch64", true), t.getString("default_version"), List(vArr.length()) { j ->
+                val v = vArr.getJSONObject(j)
+                ToolVersionSpec(v.getString("version"), v.getString("label"), v.optBoolean("recommended"), v.optLong("size_bytes"), v.optString("source_kind"), v.optString("archive_format"), v.optString("url"), v.optString("checksum_algo"), v.optString("note").takeIf { it.isNotEmpty() && it != "null" })
+            })
+        }
+        return ToolchainCatalog(if (bArr == null) emptyList() else List(bArr.length()) { bArr.getString(it) }, tools)
+    }
+    internal fun parseCompatibility(raw: String): CompatibilityReport {
+        val o = JSONObject(raw); val arr = o.optJSONArray("issues")
+        return CompatibilityReport(o.optBoolean("blocked"), if (arr == null) emptyList() else List(arr.length()) { i -> arr.getJSONObject(i).let { CompatibilityIssue(it.getString("severity"), it.getString("title"), it.getString("detail")) } })
+    }
+    internal fun parseToolchainSnapshot(raw: String): ToolchainStateSnapshot {
+        val o = JSONObject(raw)
+        if (o.has("ok") && !o.optBoolean("ok", true)) return ToolchainStateSnapshot(error = o.optString("error", "Unknown error"))
+        val mObj = o.optJSONObject("manifest")
+        val manifest = if (mObj == null) ToolchainManifest() else {
+            val ins = LinkedHashMap<String, InstalledTool>()
+            mObj.optJSONObject("installed")?.let { map -> map.keys().forEach { k -> map.getJSONObject(k).let { ins[k] = InstalledTool(it.getString("tool_id"), it.getString("version"), it.getString("install_dir"), it.getString("home_dir"), it.optLong("files_extracted"), it.optLong("size_bytes"), it.optLong("installed_at_ms")) } } }
+            val sk = LinkedHashSet<String>(); mObj.optJSONArray("skipped")?.let { arr -> for (i in 0 until arr.length()) sk.add(arr.getString(i)) }
+            val sel = LinkedHashMap<String, String>(); mObj.optJSONObject("selected")?.let { map -> map.keys().forEach { k -> sel[k] = map.getString(k) } }
+            ToolchainManifest(ins, sk, sel, mObj.optString("target_agp", "8.11-8.13"))
+        }
+        val lsp = o.optJSONObject("last_lsp_test")?.let { LspTestResult(it.getString("tool_id"), it.getString("version"), it.optBoolean("ok"), it.optLong("latency_ms"), it.optString("output")) }
+        return ToolchainStateSnapshot(o.optBoolean("busy"), o.optString("active_tool_id").takeIf { it.isNotEmpty() && it != "null" }, o.optString("active_version").takeIf { it.isNotEmpty() && it != "null" }, o.optInt("queue_done"), o.optInt("queue_total"), o.optString("phase", "idle"), o.optString("status_message"), if (o.isNull("progress")) null else o.optDouble("progress").toFloat(), o.optLong("bytes_downloaded"), if (o.isNull("total_bytes")) null else o.optLong("total_bytes"), o.optLong("bytes_per_sec"), o.optLong("files_extracted"), o.optString("error").takeIf { it.isNotEmpty() && it != "null" }, o.optString("recovery_hint").takeIf { it.isNotEmpty() && it != "null" }, o.optString("output"), manifest, lsp)
+    }
+    internal fun parseTemplatesCatalog(raw: String): List<TemplateSpec> {
+        val arr = JSONArray(raw)
+        return List(arr.length()) { i -> arr.getJSONObject(i).let { TemplateSpec(it.getString("id"), it.getString("name"), it.getString("description"), it.optBoolean("kotlin_only"), it.optInt("min_sdk_floor", 24), it.optBoolean("coming_soon"), it.optString("category", "android")) } }
+    }
+    internal fun parseProject(o: JSONObject): ProjectRecord {
+        val tabsArr = o.optJSONArray("open_tabs")
+        val tabs = if (tabsArr == null) emptyList() else List(tabsArr.length()) { tabsArr.getString(it) }
+        return ProjectRecord(
+            id = o.getString("id"), name = o.getString("name"), packageName = o.getString("package_name"),
+            path = o.getString("path"), templateId = o.optString("template_id"), language = o.optString("language", "kotlin"),
+            buildScript = o.optString("build_script", "kts"), minSdk = o.optInt("min_sdk", 26), targetSdk = o.optInt("target_sdk", 36),
+            createdAtMs = o.optLong("created_at_ms"), lastOpenedMs = o.optLong("last_opened_ms"),
+            openTabs = tabs, activeTab = o.optString("active_tab").takeIf { it.isNotEmpty() && it != "null" },
+        )
+    }
+    internal fun parseCloneSnapshot(raw: String): CloneStateSnapshot {
+        val o = JSONObject(raw)
+        return CloneStateSnapshot(
+            busy = o.optBoolean("busy"), done = o.optBoolean("done"), ok = o.optBoolean("ok"),
+            url = o.optString("url"), output = o.optString("output"),
+            error = o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+            project = o.optJSONObject("project")?.let(::parseProject),
+        )
+    }
+    internal fun parseFsEntry(o: JSONObject) = FsEntry(
+        o.getString("name"), o.getString("path"), o.optBoolean("is_dir"), o.optLong("size_bytes"),
+        o.optLong("modified_ms"), o.optBoolean("is_hidden"), o.optString("extension"),
+        o.optBoolean("is_image"), o.optBoolean("is_too_large"),
+    )
+    internal fun parseFileRead(raw: String): FileReadResult {
+        val o = JSONObject(raw)
+        return FileReadResult(
+            o.optBoolean("ok"), o.optString("path"), o.optString("content"), o.optString("sha256"),
+            o.optLong("modified_ms"), o.optString("language_id", "plaintext"),
+            o.optBoolean("is_image"), o.optBoolean("is_binary"), o.optBoolean("is_too_large"),
+            o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+        )
+    }
+    internal fun parseFileWrite(raw: String): FileWriteResult {
+        val o = JSONObject(raw)
+        return FileWriteResult(
+            o.optBoolean("ok"),
+            o.optString("conflict").takeIf { it.isNotEmpty() && it != "null" },
+            o.optString("disk_sha256").takeIf { it.isNotEmpty() && it != "null" },
+            o.optString("disk_content").takeIf { it.isNotEmpty() && it != "null" },
+            o.optString("new_sha256").takeIf { it.isNotEmpty() && it != "null" },
+            o.optLong("modified_ms"),
+            o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+        )
+    }
+
+    // Phase 5 build & app log methods
+    fun buildSnapshot(): BuildStateSnapshot = if (!isLoaded) BuildStateSnapshot(error = loadError) else runCatching { parseBuildSnapshot(nativeBuildSnapshot()) }.getOrElse { BuildStateSnapshot(error = it.message) }
+    fun buildValidate(rawCmd: String): Result<List<String>> = if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+        val o = JSONObject(nativeBuildValidate(rawCmd))
+        if (!o.optBoolean("ok", false)) error(o.optString("error", "Invalid command"))
+        val arr = o.getJSONArray("tokens")
+        List(arr.length()) { arr.getString(it) }
+    }
+    fun buildRun(projectId: String, projectPath: String, rawCmd: String, rebuild: Boolean, settings: AppSettings): BuildStateSnapshot {
+        if (!isLoaded) return BuildStateSnapshot(error = loadError)
+        val speed = JSONObject().apply {
+            put("fast_proot", settings.fastProot)
+            put("gradle_warmup", settings.gradleWarmup)
+            put("gradle_config_cache", settings.gradleConfigCache)
+            put("skip_release_lint", settings.skipReleaseLint)
+            put("kotlin_in_process", settings.kotlinInProcess)
+        }.toString()
+        return runCatching { parseBuildSnapshot(nativeBuildRun(projectId, projectPath, rawCmd, rebuild, speed)) }
+            .getOrElse { BuildStateSnapshot(error = it.message) }
+    }
+    fun buildStop() { if (isLoaded) runCatching { nativeBuildStop() } }
+    fun buildClear() { if (isLoaded) runCatching { nativeBuildClear() } }
+    fun buildRecentTasks(projectId: String): List<String> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeBuildRecentTasks(projectId))
+        List(arr.length()) { arr.getString(it) }
+    }.getOrDefault(emptyList())
+    fun buildLoadTasks(projectId: String, projectPath: String, fastProot: Boolean): Result<List<GradleTaskInfo>> = if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+        val o = JSONObject(nativeBuildLoadTasks(projectId, projectPath, fastProot))
+        if (!o.optBoolean("ok", false)) error(o.optString("error", "Failed loading tasks"))
+        val arr = o.getJSONArray("tasks")
+        List(arr.length()) { i -> arr.getJSONObject(i).let { GradleTaskInfo(it.getString("name"), it.getString("group"), it.getString("description")) } }
+    }
+    fun buildAiPrompt(projectName: String): String = if (!isLoaded) "" else runCatching { nativeBuildAiPrompt(projectName) }.getOrDefault("")
+    fun appLogPush(packageName: String, level: String, tag: String, message: String, stackTrace: String = "") {
+        if (isLoaded) runCatching { nativeAppLogPush(packageName, level, tag, message, stackTrace) }
+    }
+    fun appLogList(levelFilter: String = "all", query: String = ""): List<AppLogEntry> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeAppLogList(levelFilter, query))
+        List(arr.length()) { i ->
+            arr.getJSONObject(i).let {
+                AppLogEntry(
+                    it.getLong("id"),
+                    it.getLong("timestamp_ms"),
+                    it.getString("package_name"),
+                    it.getString("level"),
+                    it.getString("tag"),
+                    it.getString("message"),
+                    it.optString("stack_trace").takeIf { s -> s.isNotEmpty() && s != "null" },
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+    fun appLogClear() { if (isLoaded) runCatching { nativeAppLogClear() } }
+
+    fun parseBuildSnapshot(json: String): BuildStateSnapshot {
+        val o = JSONObject(json)
+        val stagesArr = o.optJSONArray("stages") ?: JSONArray()
+        val stages = List(stagesArr.length()) { i ->
+            stagesArr.getJSONObject(i).let {
+                BuildStage(
+                    it.getString("id"),
+                    it.getString("label"),
+                    it.getString("status"),
+                    it.getLong("elapsed_ms"),
+                    it.getInt("tasks_ran"),
+                    it.getInt("tasks_up_to_date"),
+                    it.getInt("tasks_cached"),
+                )
+            }
+        }
+        val probsArr = o.optJSONArray("problems") ?: JSONArray()
+        val problems = List(probsArr.length()) { i ->
+            probsArr.getJSONObject(i).let {
+                BuildProblem(
+                    it.getString("severity"),
+                    it.getString("file"),
+                    it.getInt("line"),
+                    it.getInt("col"),
+                    it.getString("message"),
+                    it.getString("source"),
+                )
+            }
+        }
+        val artObj = o.optJSONObject("artifact")
+        val artifact = artObj?.let { a ->
+            val sigArr = a.optJSONArray("signatures") ?: JSONArray()
+            BuildArtifact(
+                a.getString("path"),
+                a.getString("file_name"),
+                a.getString("kind"),
+                a.getLong("size_bytes"),
+                a.getLong("build_time_ms"),
+                a.getString("sha256"),
+                List(sigArr.length()) { sigArr.getString(it) },
+            )
+        }
+        val tasksArr = o.optJSONArray("all_tasks") ?: JSONArray()
+        val allTasks = List(tasksArr.length()) { i ->
+            tasksArr.getJSONObject(i).let {
+                GradleTaskInfo(it.getString("name"), it.getString("group"), it.getString("description"))
+            }
+        }
+        return BuildStateSnapshot(
+            busy = o.optBoolean("busy"),
+            done = o.optBoolean("done"),
+            ok = o.optBoolean("ok"),
+            projectId = o.optString("project_id"),
+            command = o.optString("command", "assembleDebug"),
+            rebuild = o.optBoolean("rebuild"),
+            exitCode = if (o.isNull("exit_code")) null else o.optInt("exit_code"),
+            elapsedMs = o.optLong("elapsed_ms"),
+            statusMessage = o.optString("status_message"),
+            error = o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+            recoveryHint = o.optString("recovery_hint").takeIf { it.isNotEmpty() && it != "null" },
+            rawOutput = o.optString("raw_output"),
+            stages = stages,
+            ranTotal = o.optInt("ran_total"),
+            upToDateTotal = o.optInt("up_to_date_total"),
+            cachedTotal = o.optInt("cached_total"),
+            problems = problems,
+            artifact = artifact,
+            tasksLoading = o.optBoolean("tasks_loading"),
+            tasksError = o.optString("tasks_error").takeIf { it.isNotEmpty() && it != "null" },
+            allTasks = allTasks,
+        )
+    }
+
+    private external fun nativeInit(filesDir: String, cacheDir: String, nativeLibDir: String, abi: String, is64Bit: Boolean, androidSdk: Int, appVersion: String): String
+    private external fun nativeGetCapabilities(): String
+    private external fun nativeNormalizeConfig(configJson: String): String
+    private external fun nativeNormalizeEditorConfig(configJson: String): String
+    private external fun nativeLinuxSnapshot(): String
+    private external fun nativeLinuxInstall(fastProot: Boolean): String
+    private external fun nativeLinuxSelfTest(fastProot: Boolean): String
+    private external fun nativeLinuxNetworkCheck(): String
+    private external fun nativeLinuxStop()
+    private external fun nativeLinuxClearOutput()
+    private external fun nativeBuildShellSpec(cmdJson: String, fastProot: Boolean): String
+    private external fun nativeQuickCommands(): String
+    private external fun nativeTerminalPalettes(): String
+    private external fun nativeSanitizeTerminalInput(text: String, appendEnter: Boolean): String
+    private external fun nativeDiagnosticsList(severityFilter: String): String
+    private external fun nativeDiagnosticsRecord(severity: String, category: String, message: String, hint: String)
+    private external fun nativeDiagnosticsExport(): String
+    private external fun nativeDiagnosticsClear()
+    private external fun nativeRedact(text: String): String
+    private external fun nativeLicenses(): String
+    private external fun nativeToolchainCatalog(): String
+    private external fun nativeToolchainSnapshot(): String
+    private external fun nativeToolchainSelect(toolId: String, version: String): String
+    private external fun nativeToolchainSetAgp(agpBand: String): String
+    private external fun nativeToolchainSkip(toolId: String, skipped: Boolean): String
+    private external fun nativeToolchainCompatibility(): String
+    private external fun nativeToolchainDependents(toolId: String): String
+    private external fun nativeToolchainInstall(itemsJson: String, fastProot: Boolean): String
+    private external fun nativeToolchainStop()
+    private external fun nativeToolchainRemove(toolId: String): String
+    private external fun nativeToolchainTestLsp(toolId: String, fastProot: Boolean): String
+    private external fun nativeTemplatesCatalog(): String
+    private external fun nativeProjectsList(search: String, filter: String, sort: String): String
+    private external fun nativeProjectCreate(reqJson: String): String
+    private external fun nativeProjectMarkOpened(id: String): String
+    private external fun nativeProjectSetTabs(id: String, tabsJson: String, active: String): String
+    private external fun nativeProjectRename(id: String, newName: String): String
+    private external fun nativeProjectChangePackage(id: String, newPkg: String): String
+    private external fun nativeProjectDelete(id: String): String
+    private external fun nativeProjectExportZip(id: String): String
+    private external fun nativeProjectImportZip(zipPath: String): String
+    private external fun nativeProjectImportFolder(folderPath: String): String
+    private external fun nativeProjectClone(url: String, fastProot: Boolean): String
+    private external fun nativeProjectCloneSnapshot(): String
+    private external fun nativeProjectCloneStop()
+    private external fun nativeFsList(path: String, filter: String, sortBy: String, showHidden: Boolean): String
+    private external fun nativeFsStat(path: String): String
+    private external fun nativeFsCreateFile(parent: String, name: String): String
+    private external fun nativeFsCreateDir(parent: String, name: String): String
+    private external fun nativeFsRename(path: String, newName: String): String
+    private external fun nativeFsCopy(src: String, destDir: String): String
+    private external fun nativeFsMove(src: String, destDir: String): String
+    private external fun nativeFsDelete(path: String): String
+    private external fun nativeFileRead(path: String): String
+    private external fun nativeFileWrite(path: String, content: String, expectedSha256: String, force: Boolean): String
+    private external fun nativeToggleComment(text: String, startLine: Int, endLine: Int, langId: String): String
+    private external fun nativeFormatCode(text: String, langId: String, tabWidth: Int): String
+    private external fun nativeBuildSnapshot(): String
+    private external fun nativeBuildValidate(rawCmd: String): String
+    private external fun nativeBuildRun(projectId: String, projectPath: String, rawCmd: String, rebuild: Boolean, speedJson: String): String
+    private external fun nativeBuildStop()
+    private external fun nativeBuildClear()
+    private external fun nativeBuildRecentTasks(projectId: String): String
+    private external fun nativeBuildLoadTasks(projectId: String, projectPath: String, fastProot: Boolean): String
+    private external fun nativeBuildAiPrompt(projectName: String): String
+    private external fun nativeAppLogPush(packageName: String, level: String, tag: String, message: String, stackTrace: String)
+    private external fun nativeAppLogList(levelFilter: String, query: String): String
+    private external fun nativeAppLogClear()
+}

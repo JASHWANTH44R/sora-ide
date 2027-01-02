@@ -1,0 +1,231 @@
+package com.sora.ide
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CoreModelsTest {
+    @Test
+    fun parsesInitResultSuccessAndFailure() {
+        val okJson = """
+            {
+              "ok": true,
+              "core_version": "0.2.0",
+              "app_version": "0.2.0",
+              "android_sdk": 36,
+              "linux_ready": true,
+              "capabilities": {
+                "abi": "arm64-v8a",
+                "is_64bit": true,
+                "ubuntu_arch": "arm64",
+                "full_toolchain_supported": true,
+                "unsupported_items": [],
+                "summary": "arm64-v8a (64-bit)"
+              }
+            }
+        """.trimIndent()
+        val ok = NativeCore.parseInitResult(okJson)
+        assertTrue(ok.ok)
+        assertEquals("0.2.0", ok.coreVersion)
+        assertTrue(ok.linuxReady)
+        assertEquals("arm64", ok.capabilities?.ubuntuArch)
+
+        val err = NativeCore.parseInitResult("""{"ok":false,"error":"init failed"}""")
+        assertFalse(err.ok)
+        assertEquals("init failed", err.error)
+    }
+
+    @Test
+    fun parsesLinuxSnapshotWithChecksAndNetworkReport() {
+        val json = """
+            {
+              "busy": false,
+              "ready": true,
+              "installed_archive": "ubuntu-base-24.04.5-base-arm64.tar.gz",
+              "phase": "ready",
+              "status_message": "Ubuntu 24.04 is ready.",
+              "progress": 1.0,
+              "bytes_downloaded": 29936675,
+              "total_bytes": 29936675,
+              "bytes_per_sec": 5000000,
+              "files_extracted": 4200,
+              "output": "ok",
+              "error": null,
+              "recovery_hint": null,
+              "checks": [{"name":"Ubuntu release","passed":true,"detail":"Ubuntu 24.04.5 LTS"}],
+              "network_report": {
+                "all_ok": true,
+                "items": [{"name":"CDN","url":"https://cdimage.ubuntu.com","ok":true,"latency_ms":120,"detail":"HTTP 200"}],
+                "recovery_hint": null
+              }
+            }
+        """.trimIndent()
+        val snap = NativeCore.parseLinuxSnapshot(json)
+        assertTrue(snap.ready)
+        assertEquals(4200L, snap.filesExtracted)
+        assertEquals(1, snap.checks.size)
+        assertTrue(snap.checks[0].passed)
+        assertEquals(true, snap.networkReport?.allOk)
+    }
+
+    @Test
+    fun appSettingsRoundTripsJson() {
+        val original = AppSettings(
+            onboarded = true,
+            themeMode = "dark",
+            trueBlack = true,
+            accent = "violet",
+            corners = "round",
+            textScale = 1.15f,
+            animations = "reduced",
+            predictiveBack = false,
+            apkDialogStyle = "hero",
+            terminalFontSp = 16,
+            terminalScheme = "dracula",
+            fastProot = true,
+        )
+        val restored = AppSettings.fromJson(original.toJson())
+        assertEquals(original, restored)
+    }
+
+    @Test
+    fun formatsBytesReadable() {
+        assertEquals("512 B", ShareUtils.formatBytes(512))
+        assertEquals("2.0 KB", ShareUtils.formatBytes(2048))
+        assertEquals("1.5 MB", ShareUtils.formatBytes((1.5 * 1024 * 1024).toLong()))
+    }
+
+    @Test
+    fun parsesToolchainCatalogAndCompatibility() {
+        val catalogJson = """
+            {
+              "agp_bands": ["8.11-8.13", "9.x"],
+              "tools": [{
+                "id": "jdk",
+                "name": "JDK",
+                "description": "Temurin",
+                "step_order": 1,
+                "requires_ubuntu": true,
+                "requires_aarch64": true,
+                "default_version": "21",
+                "versions": [{
+                  "version": "21",
+                  "label": "JDK 21",
+                  "recommended": true,
+                  "size_bytes": 206031041,
+                  "source_kind": "adoptium_api",
+                  "archive_format": "tar_gz",
+                  "url": "https://api.adoptium.net/",
+                  "checksum_algo": "sha256",
+                  "note": null
+                }]
+              }]
+            }
+        """.trimIndent()
+        val cat = NativeCore.parseToolchainCatalog(catalogJson)
+        assertEquals(2, cat.agpBands.size)
+        assertEquals("jdk", cat.tools[0].id)
+        assertTrue(cat.tools[0].versions[0].recommended)
+
+        val compat = NativeCore.parseCompatibility(
+            """{"blocked":true,"issues":[{"severity":"block","title":"Conflict","detail":"Upgrade JDK"}]}""",
+        )
+        assertTrue(compat.blocked)
+        assertEquals("Conflict", compat.issues[0].title)
+    }
+
+    @Test
+    fun parsesToolchainSnapshotWithLspResult() {
+        val snap = NativeCore.parseToolchainSnapshot(
+            """
+            {
+              "busy": false,
+              "active_tool_id": null,
+              "active_version": null,
+              "queue_done": 1,
+              "queue_total": 1,
+              "phase": "completed",
+              "status_message": "Done",
+              "progress": 1.0,
+              "bytes_downloaded": 100,
+              "total_bytes": 100,
+              "bytes_per_sec": 50,
+              "files_extracted": 42,
+              "error": null,
+              "recovery_hint": null,
+              "output": "ok",
+              "manifest": {
+                "installed": {
+                  "jdk": {"tool_id":"jdk","version":"21","install_dir":"/a","home_dir":"/a/h","files_extracted":42,"size_bytes":100,"installed_at_ms":1}
+                },
+                "skipped": ["ndk"],
+                "selected": {"jdk": "21"},
+                "target_agp": "8.11-8.13"
+              },
+              "last_lsp_test": {"tool_id":"lsp_clangd","version":"ubuntu-apt","ok":true,"latency_ms":90,"output":"clangd 18"}
+            }
+            """.trimIndent(),
+        )
+        assertEquals("21", snap.manifest.installed["jdk"]?.version)
+        assertTrue(snap.manifest.skipped.contains("ndk"))
+        assertEquals(true, snap.lastLspTest?.ok)
+    }
+
+    @Test
+    fun editorSettingsRoundTripsJson() {
+        val orig = EditorSettings(theme = "dracula", fontFamily = "serif", fontSizeSp = 16, lineHeight = 1.5f, wordWrap = true, tabWidth = 2, actionBarItems = listOf("undo", "format"))
+        assertEquals(orig, EditorSettings.fromJson(orig.toJson()))
+    }
+
+    @Test
+    fun parsesFileReadAndConflictWriteResults() {
+        val read = NativeCore.parseFileRead("""{"ok":true,"path":"/a.kt","content":"fun x(){}","sha256":"abc","modified_ms":1,"language_id":"kotlin","is_image":false,"is_binary":false,"is_too_large":false,"error":null}""")
+        assertTrue(read.ok)
+        assertEquals("kotlin", read.languageId)
+        val conflict = NativeCore.parseFileWrite("""{"ok":false,"conflict":"modified","disk_sha256":"def","disk_content":"new","new_sha256":null,"modified_ms":2,"error":"changed"}""")
+        assertFalse(conflict.ok)
+        assertEquals("modified", conflict.conflict)
+    }
+
+    @Test
+    fun parsesBuildStateSnapshotWithProblemsAndArtifact() {
+        val snap = NativeCore.parseBuildSnapshot(
+            """
+            {
+              "busy": false,
+              "done": true,
+              "ok": true,
+              "project_id": "demo",
+              "command": "assembleDebug",
+              "rebuild": false,
+              "exit_code": 0,
+              "elapsed_ms": 14200,
+              "status_message": "Build succeeded",
+              "error": null,
+              "recovery_hint": null,
+              "raw_output": "> Task :app:compileDebugKotlin",
+              "stages": [{"id":"compile","label":"Compile","status":"done","elapsed_ms":8100,"tasks_ran":1,"tasks_up_to_date":2,"tasks_cached":0}],
+              "ran_total": 1,
+              "up_to_date_total": 2,
+              "cached_total": 0,
+              "problems": [{"severity":"warn","file":"/p/Main.kt","line":12,"col":5,"message":"Unused var","source":"kotlin"}],
+              "artifact": {"path":"/p/app-debug.apk","file_name":"app-debug.apk","kind":"apk","size_bytes":1024,"build_time_ms":14200,"sha256":"abcd","signatures":["v1 (JAR)","v2/v3"]},
+              "tasks_loading": false,
+              "tasks_error": null,
+              "all_tasks": [{"name":"assembleDebug","group":"Build","description":"Assemble debug APK"}]
+            }
+            """.trimIndent(),
+        )
+        assertTrue(snap.ok)
+        assertEquals(0, snap.exitCode)
+        assertEquals("compile", snap.stages[0].id)
+        assertEquals(12, snap.problems[0].line)
+        assertEquals("app-debug.apk", snap.artifact?.fileName)
+        assertEquals(2, snap.artifact?.signatures?.size)
+        assertEquals("assembleDebug", snap.allTasks[0].name)
+
+        val settings = AppSettings(gradleWarmup = false, gradleConfigCache = true, skipReleaseLint = false, kotlinInProcess = true)
+        assertEquals(settings, AppSettings.fromJson(settings.toJson()))
+    }
+}
