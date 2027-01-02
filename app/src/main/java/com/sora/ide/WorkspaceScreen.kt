@@ -40,14 +40,17 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +59,9 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -87,7 +92,9 @@ import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.EditorSearcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private class OpenBuffer(
@@ -102,6 +109,7 @@ private class OpenBuffer(
     var dirty: Boolean = false,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspaceScreen(
     project: ProjectRecord,
@@ -112,6 +120,7 @@ fun WorkspaceScreen(
     onOpenEditorSettings: () -> Unit,
     onOpenFileManager: (String) -> Unit,
     onOpenTerminal: () -> Unit,
+    onOpenSigning: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -140,7 +149,9 @@ fun WorkspaceScreen(
     var dirtyTick by remember { mutableIntStateOf(0) }
     var suppressChange by remember { mutableStateOf(false) }
 
-    // Drawer file tree state
+    // Drawer file tree, search & git state
+    var drawerTab by remember { mutableIntStateOf(0) } // 0=Files, 1=Search, 2=Git
+    var gitStatus by remember(project.id) { mutableStateOf(GitStatusReport()) }
     var treeDir by remember(project.id) { mutableStateOf(project.path) }
     var treeEntries by remember { mutableStateOf<List<FsEntry>>(emptyList()) }
     var treeError by remember { mutableStateOf<String?>(null) }
@@ -166,6 +177,13 @@ fun WorkspaceScreen(
         NativeCore.fsList(treeDir, "", "name", true)
             .onSuccess { treeEntries = it; treeError = null }
             .onFailure { treeError = it.message }
+    }
+
+    fun refreshGit() {
+        scope.launch(Dispatchers.IO) {
+            val st = NativeCore.gitStatus(project.path, appSettings.fastProot)
+            withContext(Dispatchers.Main) { gitStatus = st }
+        }
     }
 
     fun openFile(path: String) {
@@ -201,6 +219,7 @@ fun WorkspaceScreen(
                 buf.savedSha256 = writeRes.newSha256.orEmpty()
                 buf.dirty = false
                 dirtyTick++
+                refreshGit()
                 Toast.makeText(context, context.getString(R.string.ws_saved), Toast.LENGTH_SHORT).show()
             }
             writeRes.conflict != null -> conflictState = buf to writeRes
@@ -222,10 +241,14 @@ fun WorkspaceScreen(
 
     LaunchedEffect(project.id) {
         reloadTree()
+        refreshGit()
         project.openTabs.filter { File(it).isFile }.forEach { openFile(it) }
         project.activeTab?.takeIf { File(it).isFile }?.let { activePath = it }
     }
     LaunchedEffect(treeDir) { reloadTree() }
+    LaunchedEffect(drawerState.isOpen) {
+        if (drawerState.isOpen) refreshGit()
+    }
 
     // Conflict resolution dialog
     conflictState?.let { (buf, writeRes) ->
@@ -344,110 +367,192 @@ fun WorkspaceScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        IconButton(onClick = { scope.launch { drawerState.close() }; onOpenSigning() }) {
+                            Icon(Icons.Rounded.Security, contentDescription = stringResource(R.string.drawer_signing))
+                        }
                         IconButton(onClick = { onOpenTerminal() }) {
                             Icon(Icons.Rounded.Terminal, contentDescription = stringResource(R.string.fm_open_terminal))
                         }
                     }
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(enabled = treeDir != project.path, onClick = {
-                            File(treeDir).parentFile?.absolutePath?.takeIf { it.startsWith(project.path) }?.let { treeDir = it }
-                        }) { Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.fm_up)) }
-                        IconButton(onClick = {
-                            treeDialog = Triple(context.getString(R.string.fm_new_file), "") { name ->
-                                NativeCore.fsCreateFile(treeDir, name).onSuccess { openFile(it) }.onFailure { treeError = it.message }
-                                reloadTree()
-                            }
-                        }) { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = stringResource(R.string.fm_new_file)) }
-                        IconButton(onClick = {
-                            treeDialog = Triple(context.getString(R.string.fm_new_folder), "") { name ->
-                                NativeCore.fsCreateDir(treeDir, name).onFailure { treeError = it.message }
-                                reloadTree()
-                            }
-                        }) { Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.fm_new_folder)) }
-                        IconButton(onClick = { fileImporter.launch(arrayOf("*/*")) }) {
-                            Icon(Icons.Rounded.UploadFile, contentDescription = stringResource(R.string.fm_import_here))
-                        }
-                    }
-                    treeClipboard?.let { (src, isMove) ->
-                        OutlinedButton(onClick = {
-                            val r = if (isMove) NativeCore.fsMove(src, treeDir) else NativeCore.fsCopy(src, treeDir)
-                            r.onFailure { treeError = it.message }
-                            treeClipboard = null
-                            reloadTree()
-                        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.fm_paste)) }
-                    }
-                    treeError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.error) }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerHigh,
-                    ) {
-                        Text(
-                            treeDir.removePrefix(project.path).ifBlank { "/" },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    PrimaryTabRow(selectedTabIndex = drawerTab) {
+                        Tab(
+                            selected = drawerTab == 0,
+                            onClick = { drawerTab = 0 },
+                            text = { Text(stringResource(R.string.drawer_tab_files), maxLines = 1) },
+                        )
+                        Tab(
+                            selected = drawerTab == 1,
+                            onClick = { drawerTab = 1 },
+                            text = { Text(stringResource(R.string.drawer_tab_search), maxLines = 1) },
+                        )
+                        Tab(
+                            selected = drawerTab == 2,
+                            onClick = { drawerTab = 2; refreshGit() },
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(stringResource(R.string.drawer_tab_git), maxLines = 1)
+                                    if (gitStatus.changes.isNotEmpty()) {
+                                        Badge { Text(gitStatus.changes.size.toString()) }
+                                    }
+                                }
+                            },
                         )
                     }
-                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        treeEntries.forEach { entry ->
-                            var menu by remember { mutableStateOf(false) }
-                            val (icon, tint) = fileEntryStyle(entry)
-                            val isActiveFile = entry.path == activePath
+                    when (drawerTab) {
+                        1 -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                            DrawerSearchTab(
+                                project = project,
+                                onJumpToHit = { fullPath, line ->
+                                    openFile(fullPath)
+                                    val zeroLine = (line - 1).coerceAtLeast(0)
+                                    pendingJump = Triple(fullPath, zeroLine, 0)
+                                    if (activePath == fullPath) {
+                                        editorRef?.let { ed ->
+                                            val safeLine = zeroLine.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                                            ed.setSelection(safeLine, 0)
+                                            ed.ensureSelectionVisible()
+                                            pendingJump = null
+                                        }
+                                    }
+                                    scope.launch { drawerState.close() }
+                                },
+                            )
+                        }
+                        2 -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                            DrawerGitTab(
+                                project = project,
+                                fastProot = appSettings.fastProot,
+                                status = gitStatus,
+                                onStatusChanged = { gitStatus = it },
+                                onRefresh = ::refreshGit,
+                                onFileReverted = { revertedPath ->
+                                    reloadTree()
+                                    val open = tabs.find { it.path == revertedPath }
+                                    if (open != null) {
+                                        if (File(revertedPath).isFile) {
+                                            val fresh = NativeCore.fileRead(revertedPath)
+                                            if (fresh.ok) {
+                                                open.content = fresh.content
+                                                open.savedSha256 = fresh.sha256
+                                                open.dirty = false
+                                                dirtyTick++
+                                                if (activePath == revertedPath) {
+                                                    suppressChange = true
+                                                    editorRef?.setText(fresh.content)
+                                                    suppressChange = false
+                                                }
+                                            }
+                                        } else {
+                                            tabs.remove(open)
+                                            if (activePath == revertedPath) activePath = tabs.lastOrNull()?.path
+                                            persistTabs()
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        else -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(enabled = treeDir != project.path, onClick = {
+                                    File(treeDir).parentFile?.absolutePath?.takeIf { it.startsWith(project.path) }?.let { treeDir = it }
+                                }) { Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.fm_up)) }
+                                IconButton(onClick = {
+                                    treeDialog = Triple(context.getString(R.string.fm_new_file), "") { name ->
+                                        NativeCore.fsCreateFile(treeDir, name).onSuccess { openFile(it) }.onFailure { treeError = it.message }
+                                        reloadTree()
+                                    }
+                                }) { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = stringResource(R.string.fm_new_file)) }
+                                IconButton(onClick = {
+                                    treeDialog = Triple(context.getString(R.string.fm_new_folder), "") { name ->
+                                        NativeCore.fsCreateDir(treeDir, name).onFailure { treeError = it.message }
+                                        reloadTree()
+                                    }
+                                }) { Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.fm_new_folder)) }
+                                IconButton(onClick = { fileImporter.launch(arrayOf("*/*")) }) {
+                                    Icon(Icons.Rounded.UploadFile, contentDescription = stringResource(R.string.fm_import_here))
+                                }
+                            }
+                            treeClipboard?.let { (src, isMove) ->
+                                OutlinedButton(onClick = {
+                                    val r = if (isMove) NativeCore.fsMove(src, treeDir) else NativeCore.fsCopy(src, treeDir)
+                                    r.onFailure { treeError = it.message }
+                                    treeClipboard = null
+                                    reloadTree()
+                                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.fm_paste)) }
+                            }
+                            treeError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.error) }
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = MaterialTheme.shapes.small,
-                                color = if (isActiveFile) cs.primaryContainer.copy(alpha = 0.5f) else Color.Transparent,
+                                color = cs.surfaceContainerHigh,
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            if (entry.isDir) treeDir = entry.path
-                                            else {
-                                                openFile(entry.path)
-                                                scope.launch { drawerState.close() }
+                                Text(
+                                    treeDir.removePrefix(project.path).ifBlank { "/" },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = cs.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                treeEntries.forEach { entry ->
+                                    var menu by remember { mutableStateOf(false) }
+                                    val (icon, tint) = fileEntryStyle(entry)
+                                    val isActiveFile = entry.path == activePath
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.small,
+                                        color = if (isActiveFile) cs.primaryContainer.copy(alpha = 0.5f) else Color.Transparent,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    if (entry.isDir) treeDir = entry.path
+                                                    else {
+                                                        openFile(entry.path)
+                                                        scope.launch { drawerState.close() }
+                                                    }
+                                                }
+                                                .padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(MaterialTheme.shapes.extraSmall)
+                                                    .background(tint.copy(alpha = 0.14f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                entry.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isActiveFile) FontWeight.SemiBold else FontWeight.Normal,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            IconButton(onClick = { menu = true }, modifier = Modifier.size(30.dp)) {
+                                                Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
+                                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy_path)) }, onClick = { menu = false; ShareUtils.copyText(context, "path", entry.path) })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy)) }, onClick = { menu = false; treeClipboard = entry.path to false })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_move)) }, onClick = { menu = false; treeClipboard = entry.path to true })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.fm_rename)) }, onClick = {
+                                                    menu = false
+                                                    treeDialog = Triple(context.getString(R.string.fm_rename), entry.name) { name ->
+                                                        NativeCore.fsRename(entry.path, name).onFailure { treeError = it.message }
+                                                        reloadTree()
+                                                    }
+                                                })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.home_menu_delete)) }, onClick = { menu = false; treeDeleteTarget = entry })
                                             }
                                         }
-                                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(MaterialTheme.shapes.extraSmall)
-                                            .background(tint.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-                                    }
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        entry.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isActiveFile) FontWeight.SemiBold else FontWeight.Normal,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    IconButton(onClick = { menu = true }, modifier = Modifier.size(30.dp)) {
-                                        Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    }
-                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy_path)) }, onClick = { menu = false; ShareUtils.copyText(context, "path", entry.path) })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_copy)) }, onClick = { menu = false; treeClipboard = entry.path to false })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_move)) }, onClick = { menu = false; treeClipboard = entry.path to true })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.fm_rename)) }, onClick = {
-                                            menu = false
-                                            treeDialog = Triple(context.getString(R.string.fm_rename), entry.name) { name ->
-                                                NativeCore.fsRename(entry.path, name).onFailure { treeError = it.message }
-                                                reloadTree()
-                                            }
-                                        })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.home_menu_delete)) }, onClick = { menu = false; treeDeleteTarget = entry })
                                     }
                                 }
                             }

@@ -868,6 +868,22 @@ impl BuildEngine {
         rebuild: bool,
         speed: BuildSpeedOptions,
     ) -> BuildStateSnapshot {
+        self.run_build_with_extras(project_id, project_path, raw_cmd, rebuild, speed, &[], &[], &[], &[])
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_build_with_extras(
+        &self,
+        project_id: &str,
+        project_path: &str,
+        raw_cmd: &str,
+        rebuild: bool,
+        speed: BuildSpeedOptions,
+        extra_binds: &[(String, String)],
+        extra_gradle_args: &[String],
+        extra_env: &[(&str, &str)],
+        secrets_to_scrub: &[&str],
+    ) -> BuildStateSnapshot {
         let trimmed_cmd = if raw_cmd.trim().is_empty() {
             "assembleDebug"
         } else {
@@ -979,6 +995,8 @@ impl BuildEngine {
         }
 
         let mut binds = vec![(project_path.to_string(), GUEST_PROJECT_DIR.to_string())];
+        binds.extend_from_slice(extra_binds);
+        gradle_args.extend_from_slice(extra_gradle_args);
         let aapt2_exists = self.linux.paths.aapt2_bin().exists();
         if aapt2_exists {
             binds.push((
@@ -1034,6 +1052,9 @@ impl BuildEngine {
             .current_dir(&launch.cwd)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
 
         let mut child: Child = match cmd.spawn() {
             Ok(c) => c,
@@ -1079,7 +1100,7 @@ impl BuildEngine {
         let mut stage_started = Instant::now();
 
         for raw_line in rx {
-            let line = redact_secrets(&raw_line);
+            let line = crate::signing::scrub_secrets(&raw_line, secrets_to_scrub);
             self.append_raw(&format!("{}\n", line));
             self.process_build_line(
                 &line,

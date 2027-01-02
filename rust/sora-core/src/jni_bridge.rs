@@ -1,6 +1,8 @@
 use crate::build::{validate_gradle_command, BuildSpeedOptions};
 use crate::diagnostics::{redact_secrets, Severity};
 use crate::fs_ops;
+use crate::git::project_search_text;
+use crate::signing::CreateKeyRequest;
 use crate::templates::{templates_catalog, TemplateRequest};
 use crate::terminal::{quick_commands, sanitize_terminal_payload, terminal_palettes};
 use crate::toolchain::{agp_bands, catalog as toolchain_catalog, removal_dependents};
@@ -551,4 +553,256 @@ pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAppLogList(
 pub extern "system" fn Java_com_sora_ide_NativeCore_nativeAppLogClear(_env: JNIEnv, _class: JClass) {
     let _ = catch_unwind(|| { if let Ok(engine) = current_engine() { engine.build.clear_app_logs(); } });
 }
+
+// Phase 6: Signing & signed release builds
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSigningList(mut env: JNIEnv, _class: JClass) -> jstring {
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.signing.list()).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSigningCreate(
+    mut env: JNIEnv, _class: JClass, req_json: JString, fast_proot: jboolean,
+) -> jstring {
+    let raw = get_str(&mut env, &req_json);
+    guarded_json(&mut env, || {
+        let req: CreateKeyRequest = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        let entry = current_engine()?.signing.create_keystore(&req, fast_proot == JNI_TRUE)?;
+        Ok(json!({ "ok": true, "entry": entry }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSigningImport(
+    mut env: JNIEnv, _class: JClass, src_path: JString, alias: JString, password: JString, fast_proot: jboolean,
+) -> jstring {
+    let sp = get_str(&mut env, &src_path);
+    let al = get_str(&mut env, &alias);
+    let pw = get_str(&mut env, &password);
+    guarded_json(&mut env, || {
+        let entry = current_engine()?.signing.import_keystore(&sp, &al, &pw, fast_proot == JNI_TRUE)?;
+        Ok(json!({ "ok": true, "entry": entry }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSigningUpdateSchemes(
+    mut env: JNIEnv, _class: JClass, id: JString, v1: jboolean, v2: jboolean, v3: jboolean, v4: jboolean,
+) -> jstring {
+    let id_s = get_str(&mut env, &id);
+    guarded_json(&mut env, || {
+        let entry = current_engine()?.signing.update_schemes(
+            &id_s, v1 == JNI_TRUE, v2 == JNI_TRUE, v3 == JNI_TRUE, v4 == JNI_TRUE,
+        )?;
+        Ok(json!({ "ok": true, "entry": entry }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSigningDelete(mut env: JNIEnv, _class: JClass, id: JString) -> jstring {
+    let id_s = get_str(&mut env, &id);
+    guarded_json(&mut env, || {
+        current_engine()?.signing.delete(&id_s)?;
+        Ok(json!({ "ok": true }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSigningBackup(
+    mut env: JNIEnv, _class: JClass, id: JString, dest_path: JString,
+) -> jstring {
+    let id_s = get_str(&mut env, &id);
+    let dp = get_str(&mut env, &dest_path);
+    guarded_json(&mut env, || {
+        let out = current_engine()?.signing.backup(&id_s, &dp)?;
+        Ok(json!({ "ok": true, "path": out }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSigningVerifyApk(
+    mut env: JNIEnv, _class: JClass, apk_path: JString, fast_proot: jboolean,
+) -> jstring {
+    let ap = get_str(&mut env, &apk_path);
+    guarded_json(&mut env, || {
+        let res = current_engine()?.signing.verify_apk(&ap, fast_proot == JNI_TRUE)?;
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeBuildSignedRelease(
+    mut env: JNIEnv, _class: JClass,
+    project_id: JString, project_path: JString, task: JString,
+    keystore_id: JString, store_pass: JString, key_pass: JString, speed_json: JString,
+) -> jstring {
+    let pid = get_str(&mut env, &project_id);
+    let ppath = get_str(&mut env, &project_path);
+    let task_s = get_str(&mut env, &task);
+    let ksid = get_str(&mut env, &keystore_id);
+    let sp = get_str(&mut env, &store_pass);
+    let kp = get_str(&mut env, &key_pass);
+    let sjson = get_str(&mut env, &speed_json);
+    guarded_json(&mut env, || {
+        let engine = current_engine()?;
+        let entry = engine.signing.get(&ksid).ok_or_else(|| "Selected keystore not found.".to_string())?;
+        let ks_file = std::path::Path::new(&entry.file_path)
+            .file_name()
+            .ok_or_else(|| "Invalid keystore path.".to_string())?
+            .to_string_lossy()
+            .to_string();
+        let guest_ks = format!("/opt/sora/signing/{}", ks_file);
+        let init_host = engine.signing.write_ephemeral_init_script(&entry, &guest_ks)?;
+        let init_name = init_host.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let guest_init = format!("/opt/sora/signing/{}", init_name);
+        let speed: BuildSpeedOptions = serde_json::from_str(&sjson).unwrap_or_default();
+        let binds = vec![(engine.signing.signing_dir().display().to_string(), "/opt/sora/signing".to_string())];
+        let extra_args = vec!["-I".to_string(), guest_init];
+        let key_pw = if kp.is_empty() { sp.as_str() } else { kp.as_str() };
+        let env_pairs = [("SORA_KS_PASS", sp.as_str()), ("SORA_KEY_PASS", key_pw)];
+        let scrub = [sp.as_str(), key_pw];
+        let target_task = if task_s.trim().is_empty() { "assembleRelease" } else { task_s.trim() };
+        let snap = engine.build.run_build_with_extras(&pid, &ppath, target_task, false, speed, &binds, &extra_args, &env_pairs, &scrub);
+        let _ = std::fs::remove_file(&init_host);
+        serde_json::to_string(&snap).map_err(|e| e.to_string())
+    })
+}
+
+// Phase 6: Git & project search
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitInit(mut env: JNIEnv, _class: JClass, project_path: JString, fast_proot: jboolean) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.git.init(&pp, fast_proot == JNI_TRUE)?).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitStatus(mut env: JNIEnv, _class: JClass, project_path: JString, fast_proot: jboolean) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.git.status(&pp, fast_proot == JNI_TRUE)).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitDiff(
+    mut env: JNIEnv, _class: JClass, project_path: JString, file_path: JString, staged: jboolean, untracked: jboolean, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let fp = get_str(&mut env, &file_path);
+    guarded_json(&mut env, || {
+        let diff = current_engine()?.git.diff(&pp, &fp, staged == JNI_TRUE, untracked == JNI_TRUE, fast_proot == JNI_TRUE)?;
+        Ok(json!({ "ok": true, "diff": diff }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitStage(
+    mut env: JNIEnv, _class: JClass, project_path: JString, file_path: JString, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let fp = get_str(&mut env, &file_path);
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.git.stage(&pp, &fp, fast_proot == JNI_TRUE)?).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitUnstage(
+    mut env: JNIEnv, _class: JClass, project_path: JString, file_path: JString, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let fp = get_str(&mut env, &file_path);
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.git.unstage(&pp, &fp, fast_proot == JNI_TRUE)?).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitDiscard(
+    mut env: JNIEnv, _class: JClass, project_path: JString, file_path: JString, untracked: jboolean, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let fp = get_str(&mut env, &file_path);
+    guarded_json(&mut env, || {
+        let (status, snap) = current_engine()?.git.discard(&pp, &fp, untracked == JNI_TRUE, fast_proot == JNI_TRUE)?;
+        Ok(json!({ "ok": true, "status": status, "snapshot_path": snap }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitCommit(
+    mut env: JNIEnv, _class: JClass, project_path: JString, msg: JString, author_name: JString, author_email: JString, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let m = get_str(&mut env, &msg);
+    let an = get_str(&mut env, &author_name);
+    let ae = get_str(&mut env, &author_email);
+    guarded_json(&mut env, || {
+        let (status, out) = current_engine()?.git.commit(&pp, &m, &an, &ae, fast_proot == JNI_TRUE)?;
+        Ok(json!({ "ok": true, "status": status, "output": out }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitPush(
+    mut env: JNIEnv, _class: JClass, project_path: JString, token: JString, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let tk = get_str(&mut env, &token);
+    guarded_json(&mut env, || {
+        let out = current_engine()?.git.push(&pp, &tk, fast_proot == JNI_TRUE)?;
+        Ok(json!({ "ok": true, "output": out }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitCreateBranch(
+    mut env: JNIEnv, _class: JClass, project_path: JString, name: JString, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let nm = get_str(&mut env, &name);
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.git.create_branch(&pp, &nm, fast_proot == JNI_TRUE)?).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitSwitchBranch(
+    mut env: JNIEnv, _class: JClass, project_path: JString, name: JString, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let nm = get_str(&mut env, &name);
+    guarded_json(&mut env, || serde_json::to_string(&current_engine()?.git.switch_branch(&pp, &nm, fast_proot == JNI_TRUE)?).map_err(|e| e.to_string()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitSetAuthor(
+    mut env: JNIEnv, _class: JClass, project_path: JString, name: JString, email: JString, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let nm = get_str(&mut env, &name);
+    let em = get_str(&mut env, &email);
+    guarded_json(&mut env, || {
+        current_engine()?.git.set_author(&pp, &nm, &em, fast_proot == JNI_TRUE)?;
+        Ok(json!({ "ok": true }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeGitSetRemote(
+    mut env: JNIEnv, _class: JClass, project_path: JString, url: JString, fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let u = get_str(&mut env, &url);
+    guarded_json(&mut env, || {
+        current_engine()?.git.set_remote(&pp, &u, fast_proot == JNI_TRUE)?;
+        Ok(json!({ "ok": true }).to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeProjectSearchText(
+    mut env: JNIEnv, _class: JClass, project_path: JString, query: JString, max_results: jint,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let q = get_str(&mut env, &query);
+    guarded_json(&mut env, || {
+        let hits = project_search_text(&pp, &q, max_results.clamp(1, 200) as usize);
+        let arr: Vec<_> = hits.into_iter().map(|(f, l, s)| json!({ "file": f, "line": l, "snippet": s })).collect();
+        serde_json::to_string(&arr).map_err(|e| e.to_string())
+    })
+}
+
 

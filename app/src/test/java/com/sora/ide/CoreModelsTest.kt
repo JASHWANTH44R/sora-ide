@@ -1,5 +1,6 @@
 package com.sora.ide
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -228,4 +229,70 @@ class CoreModelsTest {
         val settings = AppSettings(gradleWarmup = false, gradleConfigCache = true, skipReleaseLint = false, kotlinInProcess = true)
         assertEquals(settings, AppSettings.fromJson(settings.toJson()))
     }
+
+    @Test
+    fun parsesSigningAndGitPayloads() {
+        val ks = NativeCore.parseKeystore(
+            JSONObject(
+                """
+                {
+                  "id": "ks_1",
+                  "alias": "release",
+                  "file_path": "/files/signing/release.jks",
+                  "owner_dn": "CN=Sora Dev, C=IN",
+                  "country_code": "IN",
+                  "algorithm": "RSA",
+                  "key_size": 2048,
+                  "validity_years": 25,
+                  "created_at_ms": 1700000000000,
+                  "sha1_fp": "AA:BB",
+                  "sha256_fp": "CC:DD",
+                  "md5_fp": "EE:FF",
+                  "valid_until": "2051-01-01",
+                  "v1_enabled": true,
+                  "v2_enabled": true,
+                  "v3_enabled": true,
+                  "v4_enabled": false
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertEquals("ks_1", ks.id)
+        assertEquals("release", ks.alias)
+        assertEquals(2048, ks.keySize)
+        assertTrue(ks.v2Enabled)
+        assertFalse(ks.v4Enabled)
+        assertEquals("CC:DD", ks.sha256Fp)
+
+        val ver = NativeCore.parseApkVerification(
+            """{"ok":true,"apk_path":"/p/app-release.apk","v1_ok":false,"v2_ok":true,"v3_ok":true,"v4_ok":false,"signer_sha256":"CC:DD","output":"Verified","used_apksigner":true}""",
+        )
+        assertTrue(ver.ok)
+        assertTrue(ver.v2Ok)
+        assertFalse(ver.v1Ok)
+        assertTrue(ver.usedApksigner)
+
+        val git = NativeCore.parseGitStatus(
+            """
+            {
+              "is_repo": true,
+              "branch": "main",
+              "branches": ["main", "feat/ui"],
+              "remote_url": "https://github.com/example/app.git",
+              "author_name": "Dev",
+              "author_email": "dev@example.com",
+              "changes": [{"path":"app/Main.kt","status":"M","staged":true,"untracked":false}],
+              "commits": [{"hash":"abc123456","short_hash":"abc1234","author":"Dev","date_rel":"2 minutes ago","message":"Initial"}]
+            }
+            """.trimIndent(),
+        )
+        assertTrue(git.isRepo)
+        assertEquals("main", git.branch)
+        assertEquals(2, git.branches.size)
+        assertEquals("M", git.changes[0].status)
+        assertTrue(git.changes[0].staged)
+        assertEquals("abc1234", git.commits[0].shortHash)
+        assertEquals("2 minutes ago", git.commits[0].dateRel)
+    }
 }
+

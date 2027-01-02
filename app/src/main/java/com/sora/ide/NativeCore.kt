@@ -67,6 +67,29 @@ data class BuildStateSnapshot(
     val allTasks: List<GradleTaskInfo> = emptyList(),
 )
 
+// Phase 6 models
+data class KeystoreEntry(
+    val id: String, val alias: String, val filePath: String, val ownerDn: String,
+    val countryCode: String, val algorithm: String, val keySize: Int, val validityYears: Int,
+    val createdAtMs: Long, val sha1Fp: String, val sha256Fp: String, val md5Fp: String,
+    val validUntil: String, val v1Enabled: Boolean, val v2Enabled: Boolean,
+    val v3Enabled: Boolean, val v4Enabled: Boolean,
+)
+data class ApkVerificationResult(
+    val ok: Boolean, val apkPath: String, val v1Ok: Boolean, val v2Ok: Boolean,
+    val v3Ok: Boolean, val v4Ok: Boolean, val signerSha256: String,
+    val output: String, val usedApksigner: Boolean,
+)
+data class GitFileChange(val path: String, val status: String, val staged: Boolean, val untracked: Boolean)
+data class GitCommitInfo(val hash: String, val shortHash: String, val author: String, val dateRel: String, val message: String)
+data class GitStatusReport(
+    val isRepo: Boolean = false, val branch: String = "", val remoteUrl: String = "",
+    val authorName: String = "", val authorEmail: String = "",
+    val changes: List<GitFileChange> = emptyList(), val branches: List<String> = emptyList(),
+    val commits: List<GitCommitInfo> = emptyList(), val error: String? = null,
+)
+data class SearchHit(val file: String, val line: Int, val snippet: String)
+
 object NativeCore {
     @Volatile private var loadError: String? = null
     init { runCatching { System.loadLibrary("sora_core") }.onFailure { loadError = it.message ?: it.javaClass.simpleName } }
@@ -442,6 +465,219 @@ object NativeCore {
         )
     }
 
+    // Phase 6: Signing & Git methods
+    fun signingList(): List<KeystoreEntry> = if (!isLoaded) emptyList() else runCatching {
+        val arr = JSONArray(nativeSigningList())
+        List(arr.length()) { parseKeystore(arr.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+
+    fun signingCreate(
+        alias: String, password: String, cn: String, ou: String, org: String,
+        city: String, state: String, countryCode: String, algorithm: String,
+        keySize: Int, validityYears: Int, fastProot: Boolean,
+    ): Result<KeystoreEntry> = if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+        val req = JSONObject().apply {
+            put("alias", alias); put("password", password); put("common_name", cn)
+            put("org_unit", ou); put("org", org); put("city", city); put("state", state)
+            put("country_code", countryCode); put("algorithm", algorithm)
+            put("key_size", keySize); put("validity_years", validityYears)
+        }.toString()
+        val o = JSONObject(nativeSigningCreate(req, fastProot))
+        if (!o.optBoolean("ok", false)) error(o.optString("error", "Create key failed"))
+        parseKeystore(o.getJSONObject("entry"))
+    }
+
+    fun signingImport(srcPath: String, alias: String, password: String, fastProot: Boolean): Result<KeystoreEntry> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeSigningImport(srcPath, alias, password, fastProot))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "Import keystore failed"))
+            parseKeystore(o.getJSONObject("entry"))
+        }
+
+    fun signingUpdateSchemes(id: String, v1: Boolean, v2: Boolean, v3: Boolean, v4: Boolean): Result<KeystoreEntry> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeSigningUpdateSchemes(id, v1, v2, v3, v4))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "Invalid scheme combination"))
+            parseKeystore(o.getJSONObject("entry"))
+        }
+
+    fun signingDelete(id: String): Result<Unit> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeSigningDelete(id))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "Delete failed"))
+        }
+
+    fun signingBackup(id: String, destPath: String): Result<String> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeSigningBackup(id, destPath))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "Backup failed"))
+            o.getString("path")
+        }
+
+    fun signingVerifyApk(apkPath: String, fastProot: Boolean): Result<ApkVerificationResult> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val raw = nativeSigningVerifyApk(apkPath, fastProot)
+            val o = JSONObject(raw)
+            if (o.has("error") && !o.has("v1_ok")) error(o.optString("error", "Verify failed"))
+            parseApkVerification(raw)
+        }
+
+    fun buildSignedRelease(
+        projectId: String, projectPath: String, task: String,
+        keystoreId: String, storePass: String, keyPass: String, settings: AppSettings,
+    ): BuildStateSnapshot {
+        if (!isLoaded) return BuildStateSnapshot(error = loadError)
+        val speed = JSONObject().apply {
+            put("fast_proot", settings.fastProot)
+            put("gradle_warmup", settings.gradleWarmup)
+            put("gradle_config_cache", settings.gradleConfigCache)
+            put("skip_release_lint", settings.skipReleaseLint)
+            put("kotlin_in_process", settings.kotlinInProcess)
+        }.toString()
+        return runCatching {
+            parseBuildSnapshot(nativeBuildSignedRelease(projectId, projectPath, task, keystoreId, storePass, keyPass, speed))
+        }.getOrElse { BuildStateSnapshot(error = it.message) }
+    }
+
+    fun gitInit(projectPath: String, fastProot: Boolean): Result<GitStatusReport> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeGitInit(projectPath, fastProot)
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "git init failed"))
+            parseGitStatus(raw)
+        }
+
+    fun gitStatus(projectPath: String, fastProot: Boolean): GitStatusReport =
+        if (!isLoaded) GitStatusReport(error = loadError) else runCatching { parseGitStatus(nativeGitStatus(projectPath, fastProot)) }
+            .getOrElse { GitStatusReport(error = it.message) }
+
+    fun gitDiff(projectPath: String, filePath: String, staged: Boolean, untracked: Boolean, fastProot: Boolean): Result<String> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeGitDiff(projectPath, filePath, staged, untracked, fastProot))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "diff failed"))
+            o.getString("diff")
+        }
+
+    fun gitStage(projectPath: String, filePath: String, fastProot: Boolean): Result<GitStatusReport> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeGitStage(projectPath, filePath, fastProot)
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "stage failed"))
+            parseGitStatus(raw)
+        }
+
+    fun gitUnstage(projectPath: String, filePath: String, fastProot: Boolean): Result<GitStatusReport> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeGitUnstage(projectPath, filePath, fastProot)
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "unstage failed"))
+            parseGitStatus(raw)
+        }
+
+    fun gitDiscard(projectPath: String, filePath: String, untracked: Boolean, fastProot: Boolean): Result<Pair<GitStatusReport, String?>> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeGitDiscard(projectPath, filePath, untracked, fastProot))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "discard failed"))
+            val snap = o.optString("snapshot_path").takeIf { it.isNotEmpty() && it != "null" }
+            parseGitStatus(o.getJSONObject("status").toString()) to snap
+        }
+
+    fun gitCommit(projectPath: String, message: String, authorName: String, authorEmail: String, fastProot: Boolean): Result<GitStatusReport> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeGitCommit(projectPath, message, authorName, authorEmail, fastProot))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "commit failed"))
+            parseGitStatus(o.getJSONObject("status").toString())
+        }
+
+    fun gitPush(projectPath: String, token: String, fastProot: Boolean): Result<String> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeGitPush(projectPath, token, fastProot))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "push failed"))
+            o.optString("output", "Pushed successfully.")
+        }
+
+    fun gitCreateBranch(projectPath: String, name: String, fastProot: Boolean): Result<GitStatusReport> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeGitCreateBranch(projectPath, name, fastProot)
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "create branch failed"))
+            parseGitStatus(raw)
+        }
+
+    fun gitSwitchBranch(projectPath: String, name: String, fastProot: Boolean): Result<GitStatusReport> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeGitSwitchBranch(projectPath, name, fastProot)
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "switch branch failed"))
+            parseGitStatus(raw)
+        }
+
+    fun gitSetAuthor(projectPath: String, name: String, email: String, fastProot: Boolean): Result<Unit> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeGitSetAuthor(projectPath, name, email, fastProot))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "author update failed"))
+        }
+
+    fun gitSetRemote(projectPath: String, url: String, fastProot: Boolean): Result<Unit> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeGitSetRemote(projectPath, url, fastProot))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "remote update failed"))
+        }
+
+    fun projectSearchText(projectPath: String, query: String, maxResults: Int = 80): List<SearchHit> =
+        if (!isLoaded) emptyList() else runCatching {
+            val arr = JSONArray(nativeProjectSearchText(projectPath, query, maxResults))
+            List(arr.length()) { i -> arr.getJSONObject(i).let { SearchHit(it.getString("file"), it.getInt("line"), it.getString("snippet")) } }
+        }.getOrDefault(emptyList())
+
+    fun parseKeystore(o: JSONObject): KeystoreEntry = KeystoreEntry(
+        id = o.getString("id"), alias = o.getString("alias"), filePath = o.getString("file_path"),
+        ownerDn = o.optString("owner_dn"), countryCode = o.optString("country_code"),
+        algorithm = o.optString("algorithm", "RSA"), keySize = o.optInt("key_size"),
+        validityYears = o.optInt("validity_years"), createdAtMs = o.optLong("created_at_ms"),
+        sha1Fp = o.optString("sha1_fp"), sha256Fp = o.optString("sha256_fp"), md5Fp = o.optString("md5_fp"),
+        validUntil = o.optString("valid_until"), v1Enabled = o.optBoolean("v1_enabled"),
+        v2Enabled = o.optBoolean("v2_enabled", true), v3Enabled = o.optBoolean("v3_enabled", true),
+        v4Enabled = o.optBoolean("v4_enabled"),
+    )
+
+    fun parseApkVerification(raw: String): ApkVerificationResult {
+        val o = JSONObject(raw)
+        return ApkVerificationResult(
+            ok = o.optBoolean("ok"), apkPath = o.optString("apk_path"),
+            v1Ok = o.optBoolean("v1_ok"), v2Ok = o.optBoolean("v2_ok"),
+            v3Ok = o.optBoolean("v3_ok"), v4Ok = o.optBoolean("v4_ok"),
+            signerSha256 = o.optString("signer_sha256"), output = o.optString("output"),
+            usedApksigner = o.optBoolean("used_apksigner"),
+        )
+    }
+
+    fun parseGitStatus(raw: String): GitStatusReport {
+        val o = JSONObject(raw)
+        val changesArr = o.optJSONArray("changes") ?: JSONArray()
+        val brArr = o.optJSONArray("branches") ?: JSONArray()
+        val cArr = o.optJSONArray("commits") ?: JSONArray()
+        return GitStatusReport(
+            isRepo = o.optBoolean("is_repo"),
+            branch = o.optString("branch"),
+            remoteUrl = o.optString("remote_url"),
+            authorName = o.optString("author_name"),
+            authorEmail = o.optString("author_email"),
+            changes = List(changesArr.length()) { i ->
+                changesArr.getJSONObject(i).let {
+                    GitFileChange(it.getString("path"), it.getString("status"), it.getBoolean("staged"), it.getBoolean("untracked"))
+                }
+            },
+            branches = List(brArr.length()) { brArr.getString(it) },
+            commits = List(cArr.length()) { i ->
+                cArr.getJSONObject(i).let {
+                    GitCommitInfo(it.getString("hash"), it.getString("short_hash"), it.getString("author"), it.getString("date_rel"), it.getString("message"))
+                }
+            },
+            error = o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+        )
+    }
+
     private external fun nativeInit(filesDir: String, cacheDir: String, nativeLibDir: String, abi: String, is64Bit: Boolean, androidSdk: Int, appVersion: String): String
     private external fun nativeGetCapabilities(): String
     private external fun nativeNormalizeConfig(configJson: String): String
@@ -510,4 +746,25 @@ object NativeCore {
     private external fun nativeAppLogPush(packageName: String, level: String, tag: String, message: String, stackTrace: String)
     private external fun nativeAppLogList(levelFilter: String, query: String): String
     private external fun nativeAppLogClear()
+    private external fun nativeSigningList(): String
+    private external fun nativeSigningCreate(reqJson: String, fastProot: Boolean): String
+    private external fun nativeSigningImport(srcPath: String, alias: String, password: String, fastProot: Boolean): String
+    private external fun nativeSigningUpdateSchemes(id: String, v1: Boolean, v2: Boolean, v3: Boolean, v4: Boolean): String
+    private external fun nativeSigningDelete(id: String): String
+    private external fun nativeSigningBackup(id: String, destPath: String): String
+    private external fun nativeSigningVerifyApk(apkPath: String, fastProot: Boolean): String
+    private external fun nativeBuildSignedRelease(projectId: String, projectPath: String, task: String, keystoreId: String, storePass: String, keyPass: String, speedJson: String): String
+    private external fun nativeGitInit(projectPath: String, fastProot: Boolean): String
+    private external fun nativeGitStatus(projectPath: String, fastProot: Boolean): String
+    private external fun nativeGitDiff(projectPath: String, filePath: String, staged: Boolean, untracked: Boolean, fastProot: Boolean): String
+    private external fun nativeGitStage(projectPath: String, filePath: String, fastProot: Boolean): String
+    private external fun nativeGitUnstage(projectPath: String, filePath: String, fastProot: Boolean): String
+    private external fun nativeGitDiscard(projectPath: String, filePath: String, untracked: Boolean, fastProot: Boolean): String
+    private external fun nativeGitCommit(projectPath: String, msg: String, authorName: String, authorEmail: String, fastProot: Boolean): String
+    private external fun nativeGitPush(projectPath: String, token: String, fastProot: Boolean): String
+    private external fun nativeGitCreateBranch(projectPath: String, name: String, fastProot: Boolean): String
+    private external fun nativeGitSwitchBranch(projectPath: String, name: String, fastProot: Boolean): String
+    private external fun nativeGitSetAuthor(projectPath: String, name: String, email: String, fastProot: Boolean): String
+    private external fun nativeGitSetRemote(projectPath: String, url: String, fastProot: Boolean): String
+    private external fun nativeProjectSearchText(projectPath: String, query: String, maxResults: Int): String
 }

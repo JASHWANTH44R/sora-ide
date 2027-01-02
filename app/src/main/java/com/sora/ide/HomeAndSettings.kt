@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
@@ -428,6 +429,7 @@ fun SettingsScreen(
     onOpenEditor: () -> Unit,
     onOpenLinux: () -> Unit,
     onOpenToolchain: () -> Unit,
+    onOpenSigning: () -> Unit = {},
     onOpenDiagnostics: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -447,6 +449,7 @@ fun SettingsScreen(
             SegmentedCard {
                 SegmentedRow(stringResource(R.string.settings_linux), stringResource(R.string.settings_linux_desc), Icons.Rounded.Terminal, Color(0xFF0F766E), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenLinux)
                 SegmentedRow(stringResource(R.string.settings_toolchain), stringResource(R.string.settings_toolchain_desc), Icons.Rounded.Memory, Color(0xFFF59E0B), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenToolchain)
+                SegmentedRow(stringResource(R.string.signing_title), stringResource(R.string.signing_subtitle), Icons.Rounded.Key, Color(0xFF7C3AED), { Icon(Icons.Rounded.ChevronRight, null) }, onClick = onOpenSigning)
                 SegmentedRow(stringResource(R.string.settings_diagnostics), stringResource(R.string.settings_diagnostics_desc), Icons.Rounded.BugReport, Color(0xFFEF4444), { Icon(Icons.Rounded.ChevronRight, null) }, showDivider = false, onClick = onOpenDiagnostics)
             }
 
