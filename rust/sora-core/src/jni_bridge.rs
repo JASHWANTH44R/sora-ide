@@ -805,4 +805,360 @@ pub extern "system" fn Java_com_sora_ide_NativeCore_nativeProjectSearchText(
     })
 }
 
+// ---------------------------------------------------------------------------
+// Phase 7: Search/Replace, Local History, Preview, Outline, Colors, Snippets,
+// Resources, Dependencies, Modules & LSP
+// ---------------------------------------------------------------------------
 
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSearchReplacePreview(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    query: JString,
+    replacement: JString,
+    use_regex: jboolean,
+    ignore_case: jboolean,
+    include_glob: JString,
+    exclude_glob: JString,
+    max_hits: jint,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let q = get_str(&mut env, &query);
+    let r = get_str(&mut env, &replacement);
+    let inc = get_str(&mut env, &include_glob);
+    let exc = get_str(&mut env, &exclude_glob);
+    guarded_json(&mut env, || {
+        let res = crate::search_history::project_search_replace_preview(
+            &pp, &q, &r, use_regex == JNI_TRUE, ignore_case == JNI_TRUE, &inc, &exc, max_hits.clamp(1, 300) as usize,
+        );
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSearchReplaceApply(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    query: JString,
+    replacement: JString,
+    use_regex: jboolean,
+    ignore_case: jboolean,
+    include_glob: JString,
+    exclude_glob: JString,
+    selected_files_json: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let q = get_str(&mut env, &query);
+    let r = get_str(&mut env, &replacement);
+    let inc = get_str(&mut env, &include_glob);
+    let exc = get_str(&mut env, &exclude_glob);
+    let sel_raw = get_str(&mut env, &selected_files_json);
+    guarded_json(&mut env, || {
+        let selected: Vec<String> = serde_json::from_str(&sel_raw).unwrap_or_default();
+        let res = crate::search_history::project_search_replace_apply(
+            &pp, &q, &r, use_regex == JNI_TRUE, ignore_case == JNI_TRUE, &inc, &exc, &selected,
+        );
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeHistoryList(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    rel_path_filter: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let filter = get_str(&mut env, &rel_path_filter);
+    guarded_json(&mut env, || {
+        let f_opt = if filter.trim().is_empty() { None } else { Some(filter.as_str()) };
+        let list = crate::search_history::history_list(&pp, f_opt);
+        serde_json::to_string(&list).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeHistoryDiff(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    snapshot_id: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let id = get_str(&mut env, &snapshot_id);
+    guarded_json(&mut env, || {
+        let diff = crate::search_history::history_diff(&pp, &id)?;
+        serde_json::to_string(&json!({ "ok": true, "diff": diff })).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeHistoryRestore(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    snapshot_id: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let id = get_str(&mut env, &snapshot_id);
+    guarded_json(&mut env, || {
+        let res = crate::search_history::history_restore(&pp, &id)?;
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativePreviewBuild(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+    content: JString,
+) -> jstring {
+    let p = get_str(&mut env, &path);
+    let c = get_str(&mut env, &content);
+    guarded_json(&mut env, || {
+        let res = crate::preview_outline::build_preview(&p, &c);
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeOutlineExtract(
+    mut env: JNIEnv,
+    _class: JClass,
+    content: JString,
+    language_id: JString,
+) -> jstring {
+    let c = get_str(&mut env, &content);
+    let lang = get_str(&mut env, &language_id);
+    guarded_json(&mut env, || {
+        let res = crate::preview_outline::extract_outline(&c, &lang);
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeColorsExtract(
+    mut env: JNIEnv,
+    _class: JClass,
+    content: JString,
+) -> jstring {
+    let c = get_str(&mut env, &content);
+    guarded_json(&mut env, || {
+        let res = crate::preview_outline::extract_colors(&c);
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeSnippetsBuiltin(
+    mut env: JNIEnv,
+    _class: JClass,
+    language_id: JString,
+) -> jstring {
+    let lang = get_str(&mut env, &language_id);
+    guarded_json(&mut env, || {
+        let res = crate::preview_outline::builtin_snippets(&lang);
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeResImportDrawable(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    src_path: JString,
+    target_name: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let src = get_str(&mut env, &src_path);
+    let name = get_str(&mut env, &target_name);
+    guarded_json(&mut env, || {
+        let res = crate::project_tools::res_import_drawable(&pp, &src, &name);
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeResFindUnused(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || {
+        let list = crate::project_tools::res_find_unused(&pp);
+        serde_json::to_string(&list).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeResDeleteUnused(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    items_json: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let raw = get_str(&mut env, &items_json);
+    guarded_json(&mut env, || {
+        let items: Vec<crate::project_tools::UnusedResource> =
+            serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        let deleted = crate::project_tools::res_delete_unused(&pp, &items)?;
+        serde_json::to_string(&json!({ "ok": true, "deleted": deleted })).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeDepsList(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || {
+        let list = crate::project_tools::deps_list(&pp);
+        serde_json::to_string(&list).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeDepsCheckUpdates(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    guarded_json(&mut env, || {
+        let list = crate::project_tools::deps_check_updates(&pp);
+        serde_json::to_string(&list).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeDepsApplyUpdates(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    updates_json: JString,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let raw = get_str(&mut env, &updates_json);
+    guarded_json(&mut env, || {
+        let updates: Vec<crate::project_tools::DependencyUpdateReq> =
+            serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        let applied = crate::project_tools::deps_apply_updates(&pp, &updates)?;
+        serde_json::to_string(&json!({ "ok": true, "applied": applied })).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeModuleCreate(
+    mut env: JNIEnv,
+    _class: JClass,
+    request_json: JString,
+) -> jstring {
+    let raw = get_str(&mut env, &request_json);
+    guarded_json(&mut env, || {
+        let req: crate::project_tools::NewModuleRequest =
+            serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        let res = crate::project_tools::create_module(&req);
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeLspStatus(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        serde_json::to_string(&eng.lsp.status()).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeLspStart(
+    mut env: JNIEnv,
+    _class: JClass,
+    project_path: JString,
+    lang_id: JString,
+    fast_proot: jboolean,
+) -> jstring {
+    let pp = get_str(&mut env, &project_path);
+    let lang = get_str(&mut env, &lang_id);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let st = eng.lsp.start(&pp, &lang, fast_proot == JNI_TRUE)?;
+        serde_json::to_string(&st).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeLspStop(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        eng.lsp.stop();
+        serde_json::to_string(&eng.lsp.status()).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeLspSyncDoc(
+    mut env: JNIEnv,
+    _class: JClass,
+    file_path: JString,
+    lang_id: JString,
+    text: JString,
+) -> jstring {
+    let fp = get_str(&mut env, &file_path);
+    let lang = get_str(&mut env, &lang_id);
+    let t = get_str(&mut env, &text);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        eng.lsp.sync_document(&fp, &lang, &t)?;
+        serde_json::to_string(&eng.lsp.status()).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeLspCompletion(
+    mut env: JNIEnv,
+    _class: JClass,
+    file_path: JString,
+    line0: jint,
+    col0: jint,
+) -> jstring {
+    let fp = get_str(&mut env, &file_path);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let items = eng.lsp.completion(&fp, line0.max(0) as usize, col0.max(0) as usize)?;
+        serde_json::to_string(&items).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeLspRename(
+    mut env: JNIEnv,
+    _class: JClass,
+    file_path: JString,
+    line0: jint,
+    col0: jint,
+    new_name: JString,
+) -> jstring {
+    let fp = get_str(&mut env, &file_path);
+    let nn = get_str(&mut env, &new_name);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let res = eng.lsp.rename(&fp, line0.max(0) as usize, col0.max(0) as usize, &nn);
+        serde_json::to_string(&res).map_err(|e| e.to_string())
+    })
+}

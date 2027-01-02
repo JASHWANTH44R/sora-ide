@@ -130,10 +130,16 @@ fun EditorSettingsScreen(
                     toggles.forEachIndexed { i, (labelRes, checked, onChange) ->
                         SegmentedRow(
                             title = stringResource(labelRes),
-                            showDivider = i < toggles.lastIndex,
+                            showDivider = true,
                             trailing = { Switch(checked = checked, onCheckedChange = onChange) },
                         )
                     }
+                    SegmentedRow(
+                        title = stringResource(R.string.p7_lsp_enable),
+                        subtitle = stringResource(R.string.p7_lsp_enable_desc),
+                        showDivider = false,
+                        trailing = { Switch(checked = settings.lspEnabled, onCheckedChange = { v -> onUpdate { it.copy(lspEnabled = v) } }) },
+                    )
                 }
 
                 SectionHeader(stringResource(R.string.ed_action_bar))

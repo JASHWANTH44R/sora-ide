@@ -90,6 +90,62 @@ data class GitStatusReport(
 )
 data class SearchHit(val file: String, val line: Int, val snippet: String)
 
+// Phase 7 models
+data class SearchLinePreview(val line: Int, val before: String, val after: String, val matchCount: Int)
+data class SearchFilePreview(val relPath: String, val matchCount: Int, val lines: List<SearchLinePreview>)
+data class SearchReplacePreview(
+    val ok: Boolean, val totalMatches: Int, val filesMatched: Int, val truncated: Boolean,
+    val files: List<SearchFilePreview> = emptyList(), val error: String? = null,
+)
+data class SearchReplaceApplyResult(
+    val ok: Boolean, val filesModified: Int, val replacementsMade: Int,
+    val snapshotsSaved: Int, val errors: List<String> = emptyList(),
+)
+data class HistoryEntry(
+    val id: String, val relPath: String, val snapFile: String, val sha256: String,
+    val sizeBytes: Long, val timestampMs: Long, val reason: String,
+)
+data class HistoryRestoreResult(
+    val ok: Boolean, val relPath: String, val content: String, val sha256: String, val backupId: String? = null,
+)
+data class PreviewNode(
+    val tag: String, val shortTag: String, val kind: String, val line: Int,
+    val id: String? = null, val text: String? = null, val hint: String? = null,
+    val width: String = "wrap_content", val height: String = "wrap_content",
+    val background: String? = null, val textColor: String? = null,
+    val textSizeSp: Float? = null, val paddingDp: Float = 0f,
+    val gravity: String? = null, val children: List<PreviewNode> = emptyList(),
+)
+data class PreviewResult(
+    val ok: Boolean, val mode: String, val isApproximate: Boolean,
+    val root: PreviewNode? = null, val errorLine: Int? = null, val error: String? = null,
+    val designJson: String = "", val renderedHtml: String = "",
+)
+data class OutlineItem(val kind: String, val name: String, val detail: String, val line: Int)
+data class ColorSwatch(val raw: String, val hex: String, val argb: Long, val line: Int)
+data class CodeSnippet(val prefix: String, val label: String, val body: String, val language: String)
+data class UnusedResource(val resType: String, val name: String, val relPath: String, val isValueEntry: Boolean, val line: Int)
+data class ResourceImportResult(
+    val ok: Boolean, val relPath: String, val convertedSvg: Boolean,
+    val previewXml: String? = null, val error: String? = null,
+)
+data class ProjectDependency(
+    val id: String, val fileRel: String, val line: Int, val group: String, val artifact: String,
+    val version: String, val latestStable: String? = null, val updateAvailable: Boolean = false,
+    val source: String = "local", val error: String? = null,
+)
+data class NewModuleResult(
+    val ok: Boolean, val moduleDir: String, val filesCreated: Int,
+    val addedToApp: Boolean, val error: String? = null,
+)
+data class LspDiagnostic(val file: String, val line: Int, val col: Int, val severity: String, val message: String, val source: String)
+data class LspCompletionItem(val label: String, val detail: String, val insertText: String, val kind: String)
+data class LspRenameResult(val ok: Boolean, val filesModified: Int, val editsApplied: Int, val error: String? = null)
+data class LspStatus(
+    val running: Boolean = false, val languageId: String = "", val serverName: String = "",
+    val projectPath: String = "", val message: String = "", val diagnostics: List<LspDiagnostic> = emptyList(),
+)
+
 object NativeCore {
     @Volatile private var loadError: String? = null
     init { runCatching { System.loadLibrary("sora_core") }.onFailure { loadError = it.message ?: it.javaClass.simpleName } }
@@ -630,6 +686,257 @@ object NativeCore {
             List(arr.length()) { i -> arr.getJSONObject(i).let { SearchHit(it.getString("file"), it.getInt("line"), it.getString("snippet")) } }
         }.getOrDefault(emptyList())
 
+    // Phase 7 wrappers
+    fun searchReplacePreview(
+        projectPath: String, query: String, replacement: String,
+        useRegex: Boolean, ignoreCase: Boolean, includeGlob: String, excludeGlob: String, maxHits: Int = 100,
+    ): SearchReplacePreview =
+        if (!isLoaded) SearchReplacePreview(false, 0, 0, false, error = "Native core not loaded")
+        else runCatching {
+            parseSearchReplacePreview(nativeSearchReplacePreview(projectPath, query, replacement, useRegex, ignoreCase, includeGlob, excludeGlob, maxHits))
+        }.getOrElse { SearchReplacePreview(false, 0, 0, false, error = it.message) }
+
+    fun searchReplaceApply(
+        projectPath: String, query: String, replacement: String,
+        useRegex: Boolean, ignoreCase: Boolean, includeGlob: String, excludeGlob: String, selectedFiles: List<String>,
+    ): SearchReplaceApplyResult =
+        if (!isLoaded) SearchReplaceApplyResult(false, 0, 0, 0, listOf("Native core not loaded"))
+        else runCatching {
+            val o = JSONObject(nativeSearchReplaceApply(projectPath, query, replacement, useRegex, ignoreCase, includeGlob, excludeGlob, JSONArray(selectedFiles).toString()))
+            val errs = o.optJSONArray("errors") ?: JSONArray()
+            SearchReplaceApplyResult(o.optBoolean("ok"), o.optInt("files_modified"), o.optInt("replacements_made"), o.optInt("snapshots_saved"), List(errs.length()) { errs.getString(it) })
+        }.getOrElse { SearchReplaceApplyResult(false, 0, 0, 0, listOf(it.message ?: "error")) }
+
+    fun historyList(projectPath: String, relPathFilter: String = ""): List<HistoryEntry> =
+        if (!isLoaded) emptyList() else runCatching {
+            val arr = JSONArray(nativeHistoryList(projectPath, relPathFilter))
+            List(arr.length()) { i ->
+                arr.getJSONObject(i).let {
+                    HistoryEntry(it.getString("id"), it.getString("rel_path"), it.getString("snap_file"), it.optString("sha256"), it.optLong("size_bytes"), it.optLong("timestamp_ms"), it.optString("reason", "save"))
+                }
+            }
+        }.getOrDefault(emptyList())
+
+    fun historyDiff(projectPath: String, snapshotId: String): Result<String> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeHistoryDiff(projectPath, snapshotId))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "diff failed"))
+            o.optString("diff")
+        }
+
+    fun historyRestore(projectPath: String, snapshotId: String): Result<HistoryRestoreResult> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val o = JSONObject(nativeHistoryRestore(projectPath, snapshotId))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "restore failed"))
+            HistoryRestoreResult(true, o.getString("rel_path"), o.optString("content"), o.optString("sha256"), o.optString("backup_id").takeIf { it.isNotEmpty() && it != "null" })
+        }
+
+    fun buildPreview(path: String, content: String): PreviewResult =
+        if (!isLoaded) PreviewResult(false, "text", false, error = "Native core not loaded")
+        else runCatching { parsePreviewResult(nativePreviewBuild(path, content)) }
+            .getOrElse { PreviewResult(false, "text", false, error = it.message) }
+
+    fun extractOutline(content: String, langId: String): List<OutlineItem> =
+        if (!isLoaded) emptyList() else runCatching {
+            val arr = JSONArray(nativeOutlineExtract(content, langId))
+            List(arr.length()) { i -> arr.getJSONObject(i).let { OutlineItem(it.getString("kind"), it.getString("name"), it.optString("detail"), it.getInt("line")) } }
+        }.getOrDefault(emptyList())
+
+    fun extractColors(content: String): List<ColorSwatch> =
+        if (!isLoaded) emptyList() else runCatching {
+            val arr = JSONArray(nativeColorsExtract(content))
+            List(arr.length()) { i -> arr.getJSONObject(i).let { ColorSwatch(it.getString("raw"), it.getString("hex"), it.getLong("argb"), it.getInt("line")) } }
+        }.getOrDefault(emptyList())
+
+    fun builtinSnippets(langId: String): List<CodeSnippet> =
+        if (!isLoaded) emptyList() else runCatching {
+            val arr = JSONArray(nativeSnippetsBuiltin(langId))
+            List(arr.length()) { i -> arr.getJSONObject(i).let { CodeSnippet(it.getString("prefix"), it.getString("label"), it.getString("body"), it.optString("language", langId)) } }
+        }.getOrDefault(emptyList())
+
+    fun resImportDrawable(projectPath: String, srcPath: String, targetName: String): ResourceImportResult =
+        if (!isLoaded) ResourceImportResult(false, "", false, error = "Native core not loaded")
+        else runCatching {
+            val o = JSONObject(nativeResImportDrawable(projectPath, srcPath, targetName))
+            ResourceImportResult(o.optBoolean("ok"), o.optString("rel_path"), o.optBoolean("converted_svg"), o.optString("preview_xml").takeIf { it.isNotEmpty() && it != "null" }, o.optString("error").takeIf { it.isNotEmpty() && it != "null" })
+        }.getOrElse { ResourceImportResult(false, "", false, error = it.message) }
+
+    fun resFindUnused(projectPath: String): List<UnusedResource> =
+        if (!isLoaded) emptyList() else runCatching {
+            val arr = JSONArray(nativeResFindUnused(projectPath))
+            List(arr.length()) { i -> arr.getJSONObject(i).let { UnusedResource(it.getString("res_type"), it.getString("name"), it.getString("rel_path"), it.optBoolean("is_value_entry"), it.optInt("line")) } }
+        }.getOrDefault(emptyList())
+
+    fun resDeleteUnused(projectPath: String, items: List<UnusedResource>): Result<Int> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val arr = JSONArray()
+            items.forEach { it ->
+                arr.put(JSONObject().apply {
+                    put("res_type", it.resType); put("name", it.name); put("rel_path", it.relPath)
+                    put("is_value_entry", it.isValueEntry); put("line", it.line)
+                })
+            }
+            val o = JSONObject(nativeResDeleteUnused(projectPath, arr.toString()))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "delete failed"))
+            o.optInt("deleted")
+        }
+
+    fun depsList(projectPath: String): List<ProjectDependency> =
+        if (!isLoaded) emptyList() else runCatching { parseDepsList(nativeDepsList(projectPath)) }.getOrDefault(emptyList())
+
+    fun depsCheckUpdates(projectPath: String): List<ProjectDependency> =
+        if (!isLoaded) emptyList() else runCatching { parseDepsList(nativeDepsCheckUpdates(projectPath)) }.getOrDefault(emptyList())
+
+    fun depsApplyUpdates(projectPath: String, deps: List<ProjectDependency>): Result<Int> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val arr = JSONArray()
+            deps.filter { it.updateAvailable && !it.latestStable.isNullOrBlank() }.forEach { d ->
+                arr.put(JSONObject().apply {
+                    put("file_rel", d.fileRel); put("group", d.group); put("artifact", d.artifact)
+                    put("old_version", d.version); put("new_version", d.latestStable)
+                })
+            }
+            val o = JSONObject(nativeDepsApplyUpdates(projectPath, arr.toString()))
+            if (!o.optBoolean("ok", false)) error(o.optString("error", "update failed"))
+            o.optInt("applied")
+        }
+
+    fun moduleCreate(
+        projectPath: String, moduleName: String, packageName: String, kind: String,
+        language: String, buildScript: String, minSdk: Int, targetSdk: Int, addToApp: Boolean,
+    ): NewModuleResult =
+        if (!isLoaded) NewModuleResult(false, "", 0, false, "Native core not loaded")
+        else runCatching {
+            val req = JSONObject().apply {
+                put("project_path", projectPath); put("module_name", moduleName); put("package_name", packageName)
+                put("kind", kind); put("language", language); put("build_script", buildScript)
+                put("min_sdk", minSdk); put("target_sdk", targetSdk); put("add_to_app", addToApp)
+            }
+            val o = JSONObject(nativeModuleCreate(req.toString()))
+            NewModuleResult(o.optBoolean("ok"), o.optString("module_dir"), o.optInt("files_created"), o.optBoolean("added_to_app"), o.optString("error").takeIf { it.isNotEmpty() && it != "null" })
+        }.getOrElse { NewModuleResult(false, "", 0, false, it.message) }
+
+    fun lspStatus(): LspStatus =
+        if (!isLoaded) LspStatus() else runCatching { parseLspStatus(nativeLspStatus()) }.getOrDefault(LspStatus())
+
+    fun lspStart(projectPath: String, langId: String, fastProot: Boolean): Result<LspStatus> =
+        if (!isLoaded) Result.failure(IllegalStateException("Native core not loaded")) else runCatching {
+            val raw = nativeLspStart(projectPath, langId, fastProot)
+            val o = JSONObject(raw)
+            if (o.has("error") && !o.has("running")) error(o.optString("error", "LSP failed"))
+            parseLspStatus(raw)
+        }
+
+    fun lspStop(): LspStatus =
+        if (!isLoaded) LspStatus() else runCatching { parseLspStatus(nativeLspStop()) }.getOrDefault(LspStatus())
+
+    fun lspSyncDoc(filePath: String, langId: String, text: String): LspStatus =
+        if (!isLoaded) LspStatus() else runCatching { parseLspStatus(nativeLspSyncDoc(filePath, langId, text)) }.getOrDefault(LspStatus())
+
+    fun lspCompletion(filePath: String, line0: Int, col0: Int): List<LspCompletionItem> =
+        if (!isLoaded) emptyList() else runCatching {
+            val arr = JSONArray(nativeLspCompletion(filePath, line0, col0))
+            List(arr.length()) { i -> arr.getJSONObject(i).let { LspCompletionItem(it.getString("label"), it.optString("detail"), it.optString("insert_text", it.getString("label")), it.optString("kind", "text")) } }
+        }.getOrDefault(emptyList())
+
+    fun lspRename(filePath: String, line0: Int, col0: Int, newName: String): LspRenameResult =
+        if (!isLoaded) LspRenameResult(false, 0, 0, "Native core not loaded")
+        else runCatching {
+            val o = JSONObject(nativeLspRename(filePath, line0, col0, newName))
+            LspRenameResult(o.optBoolean("ok"), o.optInt("files_modified"), o.optInt("edits_applied"), o.optString("error").takeIf { it.isNotEmpty() && it != "null" })
+        }.getOrElse { LspRenameResult(false, 0, 0, it.message) }
+
+    fun parseSearchReplacePreview(raw: String): SearchReplacePreview {
+        val o = JSONObject(raw)
+        val fArr = o.optJSONArray("files") ?: JSONArray()
+        return SearchReplacePreview(
+            ok = o.optBoolean("ok"),
+            totalMatches = o.optInt("total_matches"),
+            filesMatched = o.optInt("files_matched"),
+            truncated = o.optBoolean("truncated"),
+            files = List(fArr.length()) { i ->
+                val f = fArr.getJSONObject(i)
+                val lArr = f.optJSONArray("lines") ?: JSONArray()
+                SearchFilePreview(
+                    relPath = f.getString("rel_path"),
+                    matchCount = f.optInt("match_count"),
+                    lines = List(lArr.length()) { j ->
+                        lArr.getJSONObject(j).let { SearchLinePreview(it.getInt("line"), it.optString("before"), it.optString("after"), it.optInt("match_count")) }
+                    },
+                )
+            },
+            error = o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+        )
+    }
+
+    fun parsePreviewResult(raw: String): PreviewResult {
+        val o = JSONObject(raw)
+        val rootObj = o.optJSONObject("root")
+        return PreviewResult(
+            ok = o.optBoolean("ok"),
+            mode = o.optString("mode", "text"),
+            isApproximate = o.optBoolean("is_approximate"),
+            root = rootObj?.let(::parsePreviewNode),
+            errorLine = if (o.has("error_line") && !o.isNull("error_line")) o.getInt("error_line") else null,
+            error = o.optString("error").takeIf { it.isNotEmpty() && it != "null" },
+            designJson = o.optString("design_json"),
+            renderedHtml = o.optString("rendered_html"),
+        )
+    }
+
+    private fun parsePreviewNode(o: JSONObject): PreviewNode {
+        val cArr = o.optJSONArray("children") ?: JSONArray()
+        return PreviewNode(
+            tag = o.optString("tag"),
+            shortTag = o.optString("short_tag"),
+            kind = o.optString("kind", "other"),
+            line = o.optInt("line", 1),
+            id = o.optString("id").takeIf { it.isNotEmpty() && it != "null" },
+            text = o.optString("text").takeIf { it.isNotEmpty() && it != "null" },
+            hint = o.optString("hint").takeIf { it.isNotEmpty() && it != "null" },
+            width = o.optString("width", "wrap_content"),
+            height = o.optString("height", "wrap_content"),
+            background = o.optString("background").takeIf { it.isNotEmpty() && it != "null" },
+            textColor = o.optString("text_color").takeIf { it.isNotEmpty() && it != "null" },
+            textSizeSp = if (o.has("text_size_sp") && !o.isNull("text_size_sp")) o.getDouble("text_size_sp").toFloat() else null,
+            paddingDp = o.optDouble("padding_dp", 0.0).toFloat(),
+            gravity = o.optString("gravity").takeIf { it.isNotEmpty() && it != "null" },
+            children = List(cArr.length()) { parsePreviewNode(cArr.getJSONObject(it)) },
+        )
+    }
+
+    fun parseDepsList(raw: String): List<ProjectDependency> {
+        val arr = JSONArray(raw)
+        return List(arr.length()) { i ->
+            arr.getJSONObject(i).let {
+                ProjectDependency(
+                    id = it.getString("id"), fileRel = it.getString("file_rel"), line = it.optInt("line"),
+                    group = it.getString("group"), artifact = it.getString("artifact"), version = it.getString("version"),
+                    latestStable = it.optString("latest_stable").takeIf { s -> s.isNotEmpty() && s != "null" },
+                    updateAvailable = it.optBoolean("update_available"), source = it.optString("source", "local"),
+                    error = it.optString("error").takeIf { s -> s.isNotEmpty() && s != "null" },
+                )
+            }
+        }
+    }
+
+    fun parseLspStatus(raw: String): LspStatus {
+        val o = JSONObject(raw)
+        val arr = o.optJSONArray("diagnostics") ?: JSONArray()
+        return LspStatus(
+            running = o.optBoolean("running"),
+            languageId = o.optString("language_id"),
+            serverName = o.optString("server_name"),
+            projectPath = o.optString("project_path"),
+            message = o.optString("message"),
+            diagnostics = List(arr.length()) { i ->
+                arr.getJSONObject(i).let {
+                    LspDiagnostic(it.getString("file"), it.getInt("line"), it.getInt("col"), it.optString("severity", "info"), it.optString("message"), it.optString("source"))
+                }
+            },
+        )
+    }
+
     fun parseKeystore(o: JSONObject): KeystoreEntry = KeystoreEntry(
         id = o.getString("id"), alias = o.getString("alias"), filePath = o.getString("file_path"),
         ownerDn = o.optString("owner_dn"), countryCode = o.optString("country_code"),
@@ -767,4 +1074,26 @@ object NativeCore {
     private external fun nativeGitSetAuthor(projectPath: String, name: String, email: String, fastProot: Boolean): String
     private external fun nativeGitSetRemote(projectPath: String, url: String, fastProot: Boolean): String
     private external fun nativeProjectSearchText(projectPath: String, query: String, maxResults: Int): String
+    private external fun nativeSearchReplacePreview(projectPath: String, query: String, replacement: String, useRegex: Boolean, ignoreCase: Boolean, includeGlob: String, excludeGlob: String, maxHits: Int): String
+    private external fun nativeSearchReplaceApply(projectPath: String, query: String, replacement: String, useRegex: Boolean, ignoreCase: Boolean, includeGlob: String, excludeGlob: String, selectedFilesJson: String): String
+    private external fun nativeHistoryList(projectPath: String, relPathFilter: String): String
+    private external fun nativeHistoryDiff(projectPath: String, snapshotId: String): String
+    private external fun nativeHistoryRestore(projectPath: String, snapshotId: String): String
+    private external fun nativePreviewBuild(path: String, content: String): String
+    private external fun nativeOutlineExtract(content: String, languageId: String): String
+    private external fun nativeColorsExtract(content: String): String
+    private external fun nativeSnippetsBuiltin(languageId: String): String
+    private external fun nativeResImportDrawable(projectPath: String, srcPath: String, targetName: String): String
+    private external fun nativeResFindUnused(projectPath: String): String
+    private external fun nativeResDeleteUnused(projectPath: String, itemsJson: String): String
+    private external fun nativeDepsList(projectPath: String): String
+    private external fun nativeDepsCheckUpdates(projectPath: String): String
+    private external fun nativeDepsApplyUpdates(projectPath: String, updatesJson: String): String
+    private external fun nativeModuleCreate(requestJson: String): String
+    private external fun nativeLspStatus(): String
+    private external fun nativeLspStart(projectPath: String, langId: String, fastProot: Boolean): String
+    private external fun nativeLspStop(): String
+    private external fun nativeLspSyncDoc(filePath: String, langId: String, text: String): String
+    private external fun nativeLspCompletion(filePath: String, line0: Int, col0: Int): String
+    private external fun nativeLspRename(filePath: String, line0: Int, col0: Int, newName: String): String
 }

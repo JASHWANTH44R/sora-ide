@@ -294,5 +294,37 @@ class CoreModelsTest {
         assertEquals("abc1234", git.commits[0].shortHash)
         assertEquals("2 minutes ago", git.commits[0].dateRel)
     }
+
+    @Test
+    fun parsesPhase7PayloadsAndEditorLspSettings() {
+        val sr = NativeCore.parseSearchReplacePreview(
+            """{"ok":true,"total_matches":2,"files_matched":1,"truncated":false,"files":[{"rel_path":"app/Main.kt","match_count":2,"lines":[{"line":3,"before":"old_1","after":"new_1","match_count":1}]}]}""",
+        )
+        assertTrue(sr.ok)
+        assertEquals(2, sr.totalMatches)
+        assertEquals("new_1", sr.files[0].lines[0].after)
+
+        val pv = NativeCore.parsePreviewResult(
+            """{"ok":true,"mode":"xml","is_approximate":false,"root":{"tag":"LinearLayout","short_tag":"LinearLayout","kind":"container_v","line":1,"width":"match_parent","height":"match_parent","padding_dp":12,"children":[{"tag":"TextView","short_tag":"TextView","kind":"text","line":4,"id":"lbl","text":"Hi","width":"wrap_content","height":"wrap_content","padding_dp":0,"children":[]}]},"design_json":"{}","rendered_html":""}""",
+        )
+        assertTrue(pv.ok)
+        assertEquals("lbl", pv.root?.children?.get(0)?.id)
+        assertEquals(4, pv.root?.children?.get(0)?.line)
+
+        val deps = NativeCore.parseDepsList(
+            """[{"id":"a:b:app/build.gradle.kts","file_rel":"app/build.gradle.kts","line":12,"group":"a","artifact":"b","version":"1.0.0","latest_stable":"1.2.0","update_available":true,"source":"google"}]""",
+        )
+        assertTrue(deps[0].updateAvailable)
+        assertEquals("1.2.0", deps[0].latestStable)
+
+        val lsp = NativeCore.parseLspStatus(
+            """{"running":true,"language_id":"kotlin","server_name":"kotlin-language-server","project_path":"/p","message":"connected","diagnostics":[{"file":"/p/A.kt","line":7,"col":2,"severity":"error","message":"Bad","source":"kls"}]}""",
+        )
+        assertTrue(lsp.running)
+        assertEquals(7, lsp.diagnostics[0].line)
+
+        val ed = EditorSettings(lspEnabled = true, customSnippetsJson = """[{"prefix":"hi","label":"Hi","body":"hello $0","language":"kotlin"}]""")
+        assertEquals(ed, EditorSettings.fromJson(ed.toJson()))
+    }
 }
 

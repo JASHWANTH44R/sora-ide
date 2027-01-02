@@ -62,7 +62,7 @@ pub fn save_history_snapshot(project_path: &str, rel_path: &str) -> Result<Optio
     Ok(Some(dest.display().to_string()))
 }
 
-fn ensure_git_exclude_soraide(root: &Path) {
+pub(crate) fn ensure_git_exclude_soraide(root: &Path) {
     let info_dir = root.join(".git").join("info");
     if !info_dir.exists() && !root.join(".git").is_dir() {
         return;

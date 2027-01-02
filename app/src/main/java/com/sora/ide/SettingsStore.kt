@@ -103,6 +103,8 @@ data class EditorSettings(
     val highlightBrackets: Boolean = true,
     val tabWidth: Int = 4,
     val actionBarItems: List<String> = DEFAULT_ACTION_BAR_ITEMS,
+    val lspEnabled: Boolean = false,
+    val customSnippetsJson: String = "",
 ) {
     fun toJson(): String = JSONObject().apply {
         put("theme", theme)
@@ -119,6 +121,8 @@ data class EditorSettings(
         put("highlight_brackets", highlightBrackets)
         put("tab_width", tabWidth)
         put("action_bar_items", JSONArray(actionBarItems))
+        put("lsp_enabled", lspEnabled)
+        put("custom_snippets_json", customSnippetsJson)
     }.toString()
 
     companion object {
@@ -143,6 +147,8 @@ data class EditorSettings(
                     highlightBrackets = o.optBoolean("highlight_brackets", fallback.highlightBrackets),
                     tabWidth = o.optInt("tab_width", fallback.tabWidth),
                     actionBarItems = items,
+                    lspEnabled = o.optBoolean("lsp_enabled", fallback.lspEnabled),
+                    customSnippetsJson = o.optString("custom_snippets_json", fallback.customSnippetsJson),
                 )
             }.getOrDefault(fallback)
     }

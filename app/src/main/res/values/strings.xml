@@ -599,4 +599,107 @@
     <string name="git_changes_empty">Working tree clean.</string>
     <string name="git_push_ok">Pushed to origin.</string>
     <string name="git_discard_saved">Reverted (snapshot saved to Local history).</string>
+
+    <!-- Phase 7: Search & Replace, Local history, Preview, Resources, Dependencies, Modules, LSP -->
+    <string name="p7_search_replace">Find &amp; Replace</string>
+    <string name="p7_sr_query">Find pattern…</string>
+    <string name="p7_sr_replace">Replace with…</string>
+    <string name="p7_sr_regex">Regex</string>
+    <string name="p7_sr_ignore_case">Ignore case</string>
+    <string name="p7_sr_include">Include globs (e.g. *.kt,*.xml)</string>
+    <string name="p7_sr_exclude">Exclude globs (e.g. *Test*)</string>
+    <string name="p7_sr_preview">Preview</string>
+    <string name="p7_sr_apply">Apply (%1$d files)</string>
+    <string name="p7_sr_summary">%1$d match(es) in %2$d file(s)</string>
+    <string name="p7_sr_applied">Updated %1$d file(s) (%2$d replacements, %3$d backup snapshot(s)).</string>
+    <string name="p7_sr_empty">Run Preview to inspect matches before modifying files.</string>
+
+    <string name="p7_history_title">Local history</string>
+    <string name="p7_history_all_files">All files</string>
+    <string name="p7_history_this_file">Current file</string>
+    <string name="p7_history_empty">No snapshots yet. Every save creates a restore point in .soraide/history.</string>
+    <string name="p7_history_diff">Diff</string>
+    <string name="p7_history_restore">Restore</string>
+    <string name="p7_history_restored">Restored %1$s (current version backed up).</string>
+    <string name="p7_history_diff_title">History diff: %1$s</string>
+
+    <string name="p7_preview_title">Preview</string>
+    <string name="p7_preview_approx_badge">Approximate structure sketch — parsed from Compose source</string>
+    <string name="p7_preview_device_phone_s">Phone S</string>
+    <string name="p7_preview_device_phone_m">Phone M</string>
+    <string name="p7_preview_device_phone_l">Phone L</string>
+    <string name="p7_preview_device_tablet">Tablet</string>
+    <string name="p7_preview_landscape">Landscape</string>
+    <string name="p7_preview_dark">Dark</string>
+    <string name="p7_preview_js">JavaScript</string>
+    <string name="p7_preview_online">Online</string>
+    <string name="p7_preview_copy_json">Copy JSON</string>
+    <string name="p7_preview_json_copied">Design JSON copied.</string>
+    <string name="p7_preview_jump_line">Jump to line %1$d</string>
+    <string name="p7_preview_font_scale">Font %1$s×</string>
+    <string name="p7_preview_zoom">Zoom %1$d%%</string>
+    <string name="p7_preview_tap_hint">Tap any element to jump to its line in the editor.</string>
+    <string name="p7_preview_empty">Open an XML layout, Compose file, HTML, Markdown, or text file to preview.</string>
+
+    <string name="p7_resources_title">Resource tools</string>
+    <string name="p7_res_import">Import drawable</string>
+    <string name="p7_res_import_hint">PNG, JPG, WebP, or simple SVG (auto-converted to Vector Drawable XML).</string>
+    <string name="p7_res_name_label">Resource name (snake_case)</string>
+    <string name="p7_res_pick_file">Pick image or SVG</string>
+    <string name="p7_res_imported">Saved to %1$s</string>
+    <string name="p7_res_unused_title">Unused resources</string>
+    <string name="p7_res_scan">Scan unused</string>
+    <string name="p7_res_unused_empty">No unused resources detected.</string>
+    <string name="p7_res_delete_selected">Delete selected (%1$d)</string>
+    <string name="p7_res_deleted">Deleted %1$d unused item(s) (backed up to Local history).</string>
+
+    <string name="p7_deps_title">Dependencies</string>
+    <string name="p7_deps_subtitle">Inspect Gradle build files &amp; version catalogs and check Maven for newer stable releases.</string>
+    <string name="p7_deps_check">Check updates</string>
+    <string name="p7_deps_update_all">Update all (%1$d)</string>
+    <string name="p7_deps_update">Update</string>
+    <string name="p7_deps_empty">No external Maven dependencies found in this project.</string>
+    <string name="p7_deps_updated">Updated %1$d dependency version(s) (backed up to Local history).</string>
+    <string name="p7_deps_up_to_date">Up to date</string>
+
+    <string name="p7_module_title">Add module</string>
+    <string name="p7_module_name">Module name</string>
+    <string name="p7_module_pkg">Package name</string>
+    <string name="p7_module_android_lib">Android library</string>
+    <string name="p7_module_kotlin_lib">Kotlin / JVM library</string>
+    <string name="p7_module_java_lib">Java library</string>
+    <string name="p7_module_add_to_app">Add dependency to :app</string>
+    <string name="p7_module_create">Create module</string>
+    <string name="p7_module_created">Created :%1$s (%2$d files).</string>
+
+    <string name="p7_outline_title">Outline</string>
+    <string name="p7_outline_filter">Filter symbols…</string>
+    <string name="p7_outline_empty">No symbols found in this file.</string>
+    <string name="p7_colors_title">Color swatches</string>
+    <string name="p7_colors_copied">Copied %1$s</string>
+    <string name="p7_snippets_title">Snippets</string>
+    <string name="p7_snippets_custom">Custom snippet</string>
+    <string name="p7_snippets_prefix">Prefix</string>
+    <string name="p7_snippets_label">Label</string>
+    <string name="p7_snippets_body">Body (use $0 for cursor)</string>
+    <string name="p7_snippets_add">Add snippet</string>
+    <string name="p7_snippets_delete">Delete</string>
+
+    <string name="p7_lsp_enable">Language servers (LSP)</string>
+    <string name="p7_lsp_enable_desc">Optional diagnostics, completion, and rename symbol via kotlin-language-server, jdtls, or clangd inside PRoot. Off by default.</string>
+    <string name="p7_lsp_start">Start LSP</string>
+    <string name="p7_lsp_stop">Stop LSP</string>
+    <string name="p7_lsp_complete">Complete</string>
+    <string name="p7_lsp_rename">Rename symbol</string>
+    <string name="p7_lsp_rename_title">Rename symbol at cursor</string>
+    <string name="p7_lsp_rename_hint">New identifier</string>
+    <string name="p7_lsp_renamed">Renamed across %1$d file(s) (%2$d edits).</string>
+    <string name="p7_lsp_no_completions">No completions returned.</string>
+    <string name="p7_problem_next">Next error</string>
+    <string name="p7_problem_strip">%1$d error(s), %2$d warning(s)</string>
+    <string name="p7_drawer_quick_history">History</string>
+    <string name="p7_drawer_quick_resources">Resources</string>
+    <string name="p7_drawer_quick_deps">Deps</string>
+    <string name="p7_drawer_quick_module">+ Module</string>
+    <string name="p7_drawer_quick_replace">Replace</string>
 </resources>

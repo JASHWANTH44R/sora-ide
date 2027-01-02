@@ -116,11 +116,16 @@ fun WorkspaceScreen(
     appSettings: AppSettings,
     editorSettings: EditorSettings,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onUpdateEditorSettings: ((EditorSettings) -> EditorSettings) -> Unit = {},
     onBack: () -> Unit,
     onOpenEditorSettings: () -> Unit,
     onOpenFileManager: (String) -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenSigning: () -> Unit = {},
+    onOpenPreview: (filePath: String, content: String) -> Unit = { _, _ -> },
+    onOpenDependencies: () -> Unit = {},
+    externalJumpLine: Int? = null,
+    onConsumeExternalJump: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -139,7 +144,23 @@ fun WorkspaceScreen(
     var buildPanelHeight by remember { mutableStateOf(220.dp) }
     var pendingJump by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
 
-    LaunchedEffect(Unit) { BuildController.refresh() }
+    // Phase 7 sheets & LSP state
+    var showSearchReplace by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showResources by remember { mutableStateOf(false) }
+    var showAddModule by remember { mutableStateOf(false) }
+    var showOutline by remember { mutableStateOf(false) }
+    var showColors by remember { mutableStateOf(false) }
+    var showSnippets by remember { mutableStateOf(false) }
+    var lspStatus by remember { mutableStateOf(LspStatus()) }
+    var lspCompletions by remember { mutableStateOf<List<LspCompletionItem>?>(null) }
+    var showLspRename by remember { mutableStateOf(false) }
+    var nextErrCursor by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        BuildController.refresh()
+        lspStatus = withContext(Dispatchers.IO) { NativeCore.lspStatus() }
+    }
 
     val tabs = remember(project.id) { mutableStateListOf<OpenBuffer>() }
     var activePath by remember(project.id) { mutableStateOf<String?>(null) }
@@ -248,6 +269,26 @@ fun WorkspaceScreen(
     LaunchedEffect(treeDir) { reloadTree() }
     LaunchedEffect(drawerState.isOpen) {
         if (drawerState.isOpen) refreshGit()
+    }
+    LaunchedEffect(externalJumpLine, activePath) {
+        val ln = externalJumpLine ?: return@LaunchedEffect
+        val cur = activePath ?: return@LaunchedEffect
+        val zero = (ln - 1).coerceAtLeast(0)
+        pendingJump = Triple(cur, zero, 0)
+        editorRef?.let { ed ->
+            val safeLine = zero.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+            ed.setSelection(safeLine, 0)
+            ed.ensureSelectionVisible()
+            pendingJump = null
+        }
+        onConsumeExternalJump()
+    }
+    LaunchedEffect(activePath, editorSettings.lspEnabled, lspStatus.running) {
+        val buf = tabs.find { it.path == activePath } ?: return@LaunchedEffect
+        if (editorSettings.lspEnabled && lspStatus.running && !buf.isBinary && !buf.isImage && !buf.isTooLarge) {
+            val st = withContext(Dispatchers.IO) { NativeCore.lspSyncDoc(buf.path, buf.languageId, buf.content) }
+            lspStatus = st
+        }
     }
 
     // Conflict resolution dialog
@@ -372,6 +413,31 @@ fun WorkspaceScreen(
                         }
                         IconButton(onClick = { onOpenTerminal() }) {
                             Icon(Icons.Rounded.Terminal, contentDescription = stringResource(R.string.fm_open_terminal))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(
+                            R.string.p7_drawer_quick_replace to { showSearchReplace = true },
+                            R.string.p7_drawer_quick_history to { showHistory = true },
+                            R.string.p7_drawer_quick_resources to { showResources = true },
+                            R.string.p7_drawer_quick_deps to { onOpenDependencies() },
+                            R.string.p7_drawer_quick_module to { showAddModule = true },
+                        ).forEach { (labelRes, action) ->
+                            Surface(
+                                shape = CircleShape,
+                                color = cs.surfaceContainerHigh,
+                                onClick = { scope.launch { drawerState.close() }; action() },
+                            ) {
+                                Text(
+                                    stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
                         }
                     }
                     PrimaryTabRow(selectedTabIndex = drawerTab) {
@@ -624,6 +690,55 @@ fun WorkspaceScreen(
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.ws_more), modifier = Modifier.size(20.dp))
                     }
                     DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                        activeBuffer?.takeIf { !it.isBinary && !it.isImage && !it.isTooLarge }?.let { buf ->
+                            DropdownMenuItem(text = { Text(stringResource(R.string.p7_preview_title)) }, onClick = {
+                                moreMenuOpen = false
+                                val cur = if (buf.path == activePath) editorRef?.text?.toString() ?: buf.content else buf.content
+                                onOpenPreview(buf.path, cur)
+                            })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.p7_outline_title)) }, onClick = { moreMenuOpen = false; showOutline = true })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.p7_snippets_title)) }, onClick = { moreMenuOpen = false; showSnippets = true })
+                            if (editorSettings.lspEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (lspStatus.running) R.string.p7_lsp_stop else R.string.p7_lsp_start)) },
+                                    onClick = {
+                                        moreMenuOpen = false
+                                        scope.launch(Dispatchers.IO) {
+                                            val st = if (lspStatus.running) {
+                                                Result.success(NativeCore.lspStop())
+                                            } else {
+                                                NativeCore.lspStart(project.path, buf.languageId, appSettings.fastProot)
+                                            }
+                                            withContext(Dispatchers.Main) {
+                                                st.onSuccess {
+                                                    lspStatus = it
+                                                    Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show()
+                                                }.onFailure { err ->
+                                                    Toast.makeText(context, err.message ?: "LSP error", Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                                if (lspStatus.running) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.p7_lsp_complete)) }, onClick = {
+                                        moreMenuOpen = false
+                                        scope.launch(Dispatchers.IO) {
+                                            val list = NativeCore.lspCompletion(buf.path, (cursorLine - 1).coerceAtLeast(0), (cursorCol - 1).coerceAtLeast(0))
+                                            withContext(Dispatchers.Main) { lspCompletions = list }
+                                        }
+                                    })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.p7_lsp_rename)) }, onClick = { moreMenuOpen = false; showLspRename = true })
+                                }
+                            }
+                            HorizontalDivider()
+                        }
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_search_replace)) }, onClick = { moreMenuOpen = false; showSearchReplace = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_history_title)) }, onClick = { moreMenuOpen = false; showHistory = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_resources_title)) }, onClick = { moreMenuOpen = false; showResources = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_deps_title)) }, onClick = { moreMenuOpen = false; onOpenDependencies() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.p7_module_title)) }, onClick = { moreMenuOpen = false; showAddModule = true })
+                        HorizontalDivider()
                         DropdownMenuItem(text = { Text(stringResource(R.string.build_run_task)) }, onClick = { moreMenuOpen = false; showTaskSheet = true })
                         DropdownMenuItem(text = { Text(stringResource(R.string.build_rebuild)) }, onClick = {
                             moreMenuOpen = false
@@ -821,15 +936,88 @@ fun WorkspaceScreen(
                 }
             }
 
+            // Problem strip (Build + LSP diagnostics) with Next error jump
+            val combinedProblems = remember(buildState.problems, lspStatus.diagnostics) {
+                val b = buildState.problems.map { Triple(it.file, it.line, it.severity) }
+                val l = lspStatus.diagnostics.map { Triple(it.file, it.line, it.severity) }
+                b + l
+            }
+            val errCount = combinedProblems.count { it.third == "error" }
+            val warnCount = combinedProblems.count { it.third == "warn" }
+            val fileSwatches = remember(activeBuffer?.path, activeBuffer?.content) {
+                val buf = activeBuffer
+                if (buf == null || buf.isBinary || buf.isImage || buf.isTooLarge) emptyList()
+                else NativeCore.extractColors(buf.content)
+            }
+
             // Status bar + Symbol / Action bar
             if (activeBuffer != null && !activeBuffer.isImage && !activeBuffer.isBinary && !activeBuffer.isTooLarge) {
+                if (errCount > 0 || warnCount > 0) {
+                    Surface(
+                        color = if (errCount > 0) cs.errorContainer.copy(alpha = 0.7f) else Color(0x22F59E0B),
+                        border = BorderStroke(0.5.dp, if (errCount > 0) cs.error.copy(alpha = 0.45f) else Color(0xFFF59E0B)),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.p7_problem_strip, errCount, warnCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (errCount > 0) cs.onErrorContainer else Color(0xFFB45309),
+                            )
+                            Text(
+                                stringResource(R.string.p7_problem_next),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.primary,
+                                modifier = Modifier.clickable {
+                                    val errs = combinedProblems.filter { it.third == "error" }.ifEmpty { combinedProblems }
+                                    if (errs.isNotEmpty()) {
+                                        val pick = errs[nextErrCursor % errs.size]
+                                        nextErrCursor = (nextErrCursor + 1) % errs.size
+                                        val f = File(pick.first)
+                                        if (f.isFile) {
+                                            openFile(f.absolutePath)
+                                            val zl = (pick.second - 1).coerceAtLeast(0)
+                                            pendingJump = Triple(f.absolutePath, zl, 0)
+                                            if (activePath == f.absolutePath) {
+                                                editorRef?.let { ed ->
+                                                    val sl = zl.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                                                    ed.setSelection(sl, 0)
+                                                    ed.ensureSelectionVisible()
+                                                    pendingJump = null
+                                                }
+                                            }
+                                        }
+                                    }
+                                }.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
                 Surface(color = cs.surfaceContainerLow, border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.4f))) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        StatusChip(activeBuffer.languageId.uppercase(), StatusTone.Info)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatusChip(activeBuffer.languageId.uppercase(), StatusTone.Info)
+                            if (fileSwatches.isNotEmpty()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.clickable { showColors = true }.padding(horizontal = 4.dp, vertical = 2.dp),
+                                ) {
+                                    fileSwatches.take(4).forEach { sw ->
+                                        Box(Modifier.size(12.dp).clip(CircleShape).background(Color(sw.argb.toInt())))
+                                    }
+                                }
+                            }
+                        }
                         Text(
                             stringResource(R.string.ws_ln_col, cursorLine, cursorCol),
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
@@ -924,6 +1112,155 @@ fun WorkspaceScreen(
                 BuildController.startBuild(context, project, cmd, rebuild, appSettings)
             },
             onDismiss = { showTaskSheet = false },
+        )
+    }
+
+    if (showSearchReplace) {
+        SearchReplaceSheet(
+            project = project,
+            onApplied = {
+                reloadTree()
+                refreshGit()
+                tabs.toList().forEach { buf ->
+                    if (!buf.isBinary && !buf.isImage && !buf.isTooLarge && File(buf.path).isFile) {
+                        val fresh = NativeCore.fileRead(buf.path)
+                        if (fresh.ok && !buf.dirty) {
+                            buf.content = fresh.content
+                            buf.savedSha256 = fresh.sha256
+                            if (activePath == buf.path) {
+                                suppressChange = true
+                                editorRef?.setText(fresh.content)
+                                suppressChange = false
+                            }
+                        }
+                    }
+                }
+            },
+            onDismiss = { showSearchReplace = false },
+        )
+    }
+
+    if (showHistory) {
+        HistorySheet(
+            project = project,
+            activeFilePath = activePath,
+            onRestored = { fullPath, content, sha ->
+                tabs.find { it.path == fullPath }?.let { b ->
+                    b.content = content
+                    b.savedSha256 = sha
+                    b.dirty = false
+                    dirtyTick++
+                    if (activePath == fullPath) {
+                        suppressChange = true
+                        editorRef?.setText(content)
+                        suppressChange = false
+                    }
+                }
+                refreshGit()
+            },
+            onDismiss = { showHistory = false },
+        )
+    }
+
+    if (showResources) {
+        ResourceToolsSheet(project = project, onDismiss = { showResources = false; reloadTree() })
+    }
+
+    if (showAddModule) {
+        AddModuleSheet(project = project, onCreated = { reloadTree(); refreshGit() }, onDismiss = { showAddModule = false })
+    }
+
+    if (showOutline && activeBuffer != null) {
+        val curText = editorRef?.text?.toString() ?: activeBuffer.content
+        OutlineSheet(
+            content = curText,
+            langId = activeBuffer.languageId,
+            onJumpToLine = { ln ->
+                val zl = (ln - 1).coerceAtLeast(0)
+                editorRef?.let { ed ->
+                    val sl = zl.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                    ed.setSelection(sl, 0)
+                    ed.ensureSelectionVisible()
+                }
+            },
+            onDismiss = { showOutline = false },
+        )
+    }
+
+    if (showColors && activeBuffer != null) {
+        val swatches = remember(activeBuffer.path, activeBuffer.content) { NativeCore.extractColors(activeBuffer.content) }
+        ColorSwatchesSheet(
+            swatches = swatches,
+            onJumpToLine = { ln ->
+                val zl = (ln - 1).coerceAtLeast(0)
+                editorRef?.let { ed ->
+                    val sl = zl.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                    ed.setSelection(sl, 0)
+                    ed.ensureSelectionVisible()
+                }
+            },
+            onDismiss = { showColors = false },
+        )
+    }
+
+    if (showSnippets && activeBuffer != null) {
+        SnippetsSheet(
+            langId = activeBuffer.languageId,
+            customSnippetsJson = editorSettings.customSnippetsJson,
+            onUpdateCustomSnippets = { json -> onUpdateEditorSettings { it.copy(customSnippetsJson = json) } },
+            onInsertSnippet = { body ->
+                val ed = editorRef ?: return@SnippetsSheet
+                val markerIdx = body.indexOf("$0")
+                val clean = if (markerIdx >= 0) body.replace("$0", "") else body
+                val startLine = ed.cursor.leftLine
+                val startCol = ed.cursor.leftColumn
+                ed.commitText(clean)
+                if (markerIdx >= 0) {
+                    val prefix = body.substring(0, markerIdx)
+                    val linesBefore = prefix.count { it == '\n' }
+                    val targetLine = (startLine + linesBefore).coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                    val targetCol = if (linesBefore == 0) startCol + prefix.length else prefix.substringAfterLast('\n').length
+                    ed.setSelection(targetLine, targetCol.coerceIn(0, ed.text.getColumnCount(targetLine)))
+                    ed.ensureSelectionVisible()
+                }
+            },
+            onDismiss = { showSnippets = false },
+        )
+    }
+
+    lspCompletions?.let { items ->
+        LspCompletionDialog(
+            items = items,
+            onPick = { text -> editorRef?.commitText(text) },
+            onDismiss = { lspCompletions = null },
+        )
+    }
+
+    if (showLspRename && activeBuffer != null) {
+        LspRenameDialog(
+            onSubmit = { newName ->
+                scope.launch(Dispatchers.IO) {
+                    val res = NativeCore.lspRename(activeBuffer.path, (cursorLine - 1).coerceAtLeast(0), (cursorCol - 1).coerceAtLeast(0), newName)
+                    withContext(Dispatchers.Main) {
+                        if (res.ok) {
+                            Toast.makeText(context, context.getString(R.string.p7_lsp_renamed, res.filesModified, res.editsApplied), Toast.LENGTH_SHORT).show()
+                            val fresh = NativeCore.fileRead(activeBuffer.path)
+                            if (fresh.ok) {
+                                activeBuffer.content = fresh.content
+                                activeBuffer.savedSha256 = fresh.sha256
+                                activeBuffer.dirty = false
+                                dirtyTick++
+                                suppressChange = true
+                                editorRef?.setText(fresh.content)
+                                suppressChange = false
+                            }
+                        } else {
+                            Toast.makeText(context, res.error ?: "Rename failed", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            },
+            onDismiss = { showLspRename = false },
         )
     }
 
