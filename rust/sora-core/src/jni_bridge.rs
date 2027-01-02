@@ -1162,3 +1162,101 @@ pub extern "system" fn Java_com_sora_ide_NativeCore_nativeLspRename(
         serde_json::to_string(&res).map_err(|e| e.to_string())
     })
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeStorageSyncStatus(
+    mut env: JNIEnv,
+    _class: JClass,
+    phone_dir: JString,
+) -> jstring {
+    let pd = get_str(&mut env, &phone_dir);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        serde_json::to_string(&eng.sync.status(&pd)).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeStorageSyncSetFolder(
+    mut env: JNIEnv,
+    _class: JClass,
+    phone_dir: JString,
+) -> jstring {
+    let pd = get_str(&mut env, &phone_dir);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let st = eng.sync.set_phone_folder(&pd)?;
+        serde_json::to_string(&st).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeStorageSyncNow(
+    mut env: JNIEnv,
+    _class: JClass,
+    phone_dir: JString,
+    allow_mass_delete: jboolean,
+) -> jstring {
+    let pd = get_str(&mut env, &phone_dir);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let st = eng.sync.sync_now(&pd, allow_mass_delete == JNI_TRUE)?;
+        serde_json::to_string(&st).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeStorageSyncConflictDetail(
+    mut env: JNIEnv,
+    _class: JClass,
+    conflict_id: JString,
+) -> jstring {
+    let cid = get_str(&mut env, &conflict_id);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let detail = eng.sync.conflict_detail(&cid)?;
+        serde_json::to_string(&detail).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeStorageSyncResolveConflict(
+    mut env: JNIEnv,
+    _class: JClass,
+    conflict_id: JString,
+    resolution: JString,
+) -> jstring {
+    let cid = get_str(&mut env, &conflict_id);
+    let res_mode = get_str(&mut env, &resolution);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let st = eng.sync.resolve_conflict(&cid, &res_mode)?;
+        serde_json::to_string(&st).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeStorageSyncResolveAll(
+    mut env: JNIEnv,
+    _class: JClass,
+    resolution: JString,
+) -> jstring {
+    let res_mode = get_str(&mut env, &resolution);
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let st = eng.sync.resolve_all_conflicts(&res_mode)?;
+        serde_json::to_string(&st).map_err(|e| e.to_string())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sora_ide_NativeCore_nativeStorageSyncRestorePendingDeletions(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded_json(&mut env, || {
+        let eng = crate::current_engine()?;
+        let st = eng.sync.restore_pending_deletions()?;
+        serde_json::to_string(&st).map_err(|e| e.to_string())
+    })
+}

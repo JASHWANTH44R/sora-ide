@@ -13,6 +13,7 @@ pub mod project_tools;
 pub mod projects;
 pub mod search_history;
 pub mod signing;
+pub mod storage_sync;
 pub mod templates;
 pub mod terminal;
 pub mod toolchain;
@@ -32,6 +33,7 @@ use serde::{Deserialize, Serialize};
 use signing::SigningEngine;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
+use storage_sync::StorageSyncEngine;
 use toolchain::ToolchainEngine;
 
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -68,6 +70,7 @@ pub struct SoraEngine {
     pub signing: Arc<SigningEngine>,
     pub git: Arc<GitEngine>,
     pub lsp: Arc<LspManager>,
+    pub sync: Arc<StorageSyncEngine>,
 }
 
 static ENGINE: OnceLock<RwLock<Option<Arc<SoraEngine>>>> = OnceLock::new();
@@ -115,12 +118,17 @@ pub fn init_engine(
         diagnostics.clone(),
     ));
     let signing = Arc::new(SigningEngine::new(
-        files_dir,
+        files_dir.clone(),
         linux.clone(),
         diagnostics.clone(),
     ));
     let git = Arc::new(GitEngine::new(linux.clone()));
     let lsp = Arc::new(LspManager::new(linux.clone()));
+    let sync = Arc::new(StorageSyncEngine::new(
+        files_dir,
+        projects.clone(),
+        diagnostics.clone(),
+    ));
     let linux_ready = linux.is_ready();
 
     diagnostics.record(
@@ -153,6 +161,7 @@ pub fn init_engine(
         signing,
         git,
         lsp,
+        sync,
     });
     let mut slot = engine_slot().write().unwrap_or_else(|e| e.into_inner());
     *slot = Some(engine);

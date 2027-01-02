@@ -145,6 +145,39 @@ data class LspStatus(
     val running: Boolean = false, val languageId: String = "", val serverName: String = "",
     val projectPath: String = "", val message: String = "", val diagnostics: List<LspDiagnostic> = emptyList(),
 )
+data class SyncConflict(
+    val id: String, val projectId: String, val projectName: String, val relPath: String,
+    val kind: String, // "both_modified" | "both_added" | "delete_vs_change" | "file_vs_folder"
+    val appState: String, val phoneState: String, val appSize: Long, val phoneSize: Long,
+    val appModifiedMs: Long, val phoneModifiedMs: Long,
+    val appSha256: String? = null, val phoneSha256: String? = null, val detectedAtMs: Long = 0L,
+)
+data class ConflictDetail(
+    val conflict: SyncConflict, val diff: String, val appPreview: String, val phonePreview: String, val isBinary: Boolean,
+)
+data class PendingDeletion(
+    val projectId: String, val projectName: String, val relPath: String,
+    val targetSide: String, val isDir: Boolean, val sizeBytes: Long,
+)
+data class SyncRunSummary(
+    val ok: Boolean, val timestampMs: Long,
+    val copiedToPhone: Int, val copiedToApp: Int,
+    val updatedOnPhone: Int, val updatedOnApp: Int,
+    val deletedOnPhone: Int, val deletedOnApp: Int,
+    val importedProjects: Int, val conflictsFound: Int, val deletionsHeld: Int,
+    val massDeletePrompt: Boolean, val skippedExternal: Int, val errors: List<String> = emptyList(),
+)
+data class SyncStatusSnapshot(
+    val phoneFolder: String = "", val workspaceRoot: String = "",
+    val phoneFolderExists: Boolean = false, val lastSyncMs: Long = 0L,
+    val lastSummary: SyncRunSummary? = null,
+    val projectCountApp: Int = 0, val projectCountPhone: Int = 0,
+    val externalOnlyProjects: List<String> = emptyList(),
+    val conflicts: List<SyncConflict> = emptyList(),
+    val pendingDeletions: List<PendingDeletion> = emptyList(),
+    val excludedPatterns: List<String> = emptyList(),
+    val lastError: String? = null,
+)
 
 object NativeCore {
     @Volatile private var loadError: String? = null
@@ -846,6 +879,43 @@ object NativeCore {
             LspRenameResult(o.optBoolean("ok"), o.optInt("files_modified"), o.optInt("edits_applied"), o.optString("error").takeIf { it.isNotEmpty() && it != "null" })
         }.getOrElse { LspRenameResult(false, 0, 0, it.message) }
 
+    // Phase 8: Storage folder two-way sync
+    fun storageSyncStatus(phoneDir: String = ""): SyncStatusSnapshot =
+        if (!isLoaded) SyncStatusSnapshot(lastError = loadError)
+        else runCatching { parseSyncStatus(nativeStorageSyncStatus(phoneDir)) }
+            .getOrElse { SyncStatusSnapshot(lastError = it.message) }
+
+    fun storageSyncSetFolder(phoneDir: String): Result<SyncStatusSnapshot> =
+        syncResult { nativeStorageSyncSetFolder(phoneDir) }
+
+    fun storageSyncNow(phoneDir: String = "", allowMassDelete: Boolean = false): Result<SyncStatusSnapshot> =
+        syncResult { nativeStorageSyncNow(phoneDir, allowMassDelete) }
+
+    fun storageSyncConflictDetail(conflictId: String): Result<ConflictDetail> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val raw = nativeStorageSyncConflictDetail(conflictId)
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "Cannot load conflict detail"))
+            parseConflictDetail(raw)
+        }
+
+    fun storageSyncResolveConflict(conflictId: String, resolution: String): Result<SyncStatusSnapshot> =
+        syncResult { nativeStorageSyncResolveConflict(conflictId, resolution) }
+
+    fun storageSyncResolveAll(resolution: String): Result<SyncStatusSnapshot> =
+        syncResult { nativeStorageSyncResolveAll(resolution) }
+
+    fun storageSyncRestorePendingDeletions(): Result<SyncStatusSnapshot> =
+        syncResult { nativeStorageSyncRestorePendingDeletions() }
+
+    private inline fun syncResult(call: () -> String): Result<SyncStatusSnapshot> =
+        if (!isLoaded) Result.failure(IllegalStateException(loadError ?: "Native core not loaded")) else runCatching {
+            val raw = call()
+            val o = JSONObject(raw)
+            if (o.has("ok") && !o.optBoolean("ok", true)) error(o.optString("error", "Sync operation failed"))
+            parseSyncStatus(raw)
+        }
+
     fun parseSearchReplacePreview(raw: String): SearchReplacePreview {
         val o = JSONObject(raw)
         val fArr = o.optJSONArray("files") ?: JSONArray()
@@ -985,6 +1055,87 @@ object NativeCore {
         )
     }
 
+    fun parseSyncConflict(o: JSONObject): SyncConflict = SyncConflict(
+        id = o.getString("id"),
+        projectId = o.getString("project_id"),
+        projectName = o.optString("project_name", o.getString("project_id")),
+        relPath = o.getString("rel_path"),
+        kind = o.getString("kind"),
+        appState = o.optString("app_state", "missing"),
+        phoneState = o.optString("phone_state", "missing"),
+        appSize = o.optLong("app_size"),
+        phoneSize = o.optLong("phone_size"),
+        appModifiedMs = o.optLong("app_modified_ms"),
+        phoneModifiedMs = o.optLong("phone_modified_ms"),
+        appSha256 = o.optString("app_sha256").takeIf { it.isNotEmpty() && it != "null" },
+        phoneSha256 = o.optString("phone_sha256").takeIf { it.isNotEmpty() && it != "null" },
+        detectedAtMs = o.optLong("detected_at_ms"),
+    )
+
+    fun parseConflictDetail(raw: String): ConflictDetail {
+        val o = JSONObject(raw)
+        return ConflictDetail(
+            conflict = parseSyncConflict(o.getJSONObject("conflict")),
+            diff = o.optString("diff"),
+            appPreview = o.optString("app_preview"),
+            phonePreview = o.optString("phone_preview"),
+            isBinary = o.optBoolean("is_binary"),
+        )
+    }
+
+    fun parseSyncStatus(raw: String): SyncStatusSnapshot {
+        val o = JSONObject(raw)
+        val extArr = o.optJSONArray("external_only_projects") ?: JSONArray()
+        val confArr = o.optJSONArray("conflicts") ?: JSONArray()
+        val delArr = o.optJSONArray("pending_deletions") ?: JSONArray()
+        val exclArr = o.optJSONArray("excluded_patterns") ?: JSONArray()
+        val sumObj = o.optJSONObject("last_summary")
+        val summary = sumObj?.let { s ->
+            val errArr = s.optJSONArray("errors") ?: JSONArray()
+            SyncRunSummary(
+                ok = s.optBoolean("ok"),
+                timestampMs = s.optLong("timestamp_ms"),
+                copiedToPhone = s.optInt("copied_to_phone"),
+                copiedToApp = s.optInt("copied_to_app"),
+                updatedOnPhone = s.optInt("updated_on_phone"),
+                updatedOnApp = s.optInt("updated_on_app"),
+                deletedOnPhone = s.optInt("deleted_on_phone"),
+                deletedOnApp = s.optInt("deleted_on_app"),
+                importedProjects = s.optInt("imported_projects"),
+                conflictsFound = s.optInt("conflicts_found"),
+                deletionsHeld = s.optInt("deletions_held"),
+                massDeletePrompt = s.optBoolean("mass_delete_prompt"),
+                skippedExternal = s.optInt("skipped_external"),
+                errors = List(errArr.length()) { errArr.getString(it) },
+            )
+        }
+        return SyncStatusSnapshot(
+            phoneFolder = o.optString("phone_folder"),
+            workspaceRoot = o.optString("workspace_root"),
+            phoneFolderExists = o.optBoolean("phone_folder_exists"),
+            lastSyncMs = o.optLong("last_sync_ms"),
+            lastSummary = summary,
+            projectCountApp = o.optInt("project_count_app"),
+            projectCountPhone = o.optInt("project_count_phone"),
+            externalOnlyProjects = List(extArr.length()) { extArr.getString(it) },
+            conflicts = List(confArr.length()) { parseSyncConflict(confArr.getJSONObject(it)) },
+            pendingDeletions = List(delArr.length()) { i ->
+                delArr.getJSONObject(i).let {
+                    PendingDeletion(
+                        projectId = it.getString("project_id"),
+                        projectName = it.optString("project_name", it.getString("project_id")),
+                        relPath = it.getString("rel_path"),
+                        targetSide = it.getString("target_side"),
+                        isDir = it.optBoolean("is_dir"),
+                        sizeBytes = it.optLong("size_bytes"),
+                    )
+                }
+            },
+            excludedPatterns = List(exclArr.length()) { exclArr.getString(it) },
+            lastError = o.optString("last_error").takeIf { it.isNotEmpty() && it != "null" },
+        )
+    }
+
     private external fun nativeInit(filesDir: String, cacheDir: String, nativeLibDir: String, abi: String, is64Bit: Boolean, androidSdk: Int, appVersion: String): String
     private external fun nativeGetCapabilities(): String
     private external fun nativeNormalizeConfig(configJson: String): String
@@ -1096,4 +1247,11 @@ object NativeCore {
     private external fun nativeLspSyncDoc(filePath: String, langId: String, text: String): String
     private external fun nativeLspCompletion(filePath: String, line0: Int, col0: Int): String
     private external fun nativeLspRename(filePath: String, line0: Int, col0: Int, newName: String): String
+    private external fun nativeStorageSyncStatus(phoneDir: String): String
+    private external fun nativeStorageSyncSetFolder(phoneDir: String): String
+    private external fun nativeStorageSyncNow(phoneDir: String, allowMassDelete: Boolean): String
+    private external fun nativeStorageSyncConflictDetail(conflictId: String): String
+    private external fun nativeStorageSyncResolveConflict(conflictId: String, resolution: String): String
+    private external fun nativeStorageSyncResolveAll(resolution: String): String
+    private external fun nativeStorageSyncRestorePendingDeletions(): String
 }
